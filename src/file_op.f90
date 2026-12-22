@@ -929,17 +929,17 @@ subroutine gen_gau_opt_gjf(gjfname, charge, mult, natom, elem, coor, numfreq)
  write(fid,'(A)') '%nprocshared=1'
  write(fid,'(A)',advance='no') '# opt(nomicro,maxcycles=300)'
  if(numfreq) write(fid,'(A)',advance='no') ' freq=numer'
- write(fid,'(A)') " def2SVPP nosymm external='gau_external'"
+ write(fid,'(A)') ' def2SVPP nosymm external="gau_external"'
  ! TODO: automatically switch to UGBS or mixed basis set when there is any
  ! element which is out of range of def2SVPP.
 
  write(fid,'(/,A)') 'Using Gaussian as the geometry optimizer'
  write(fid,'(/,I0,1X,I0)') charge, mult
- do i = 1, natom, 1
+ do i = 1, natom-1, 1
   write(fid,'(A2,3(1X,F18.8))') elem(i), coor(:,i)
  end do ! for i
 
- write(fid,'(/)',advance='no')
+ write(fid,'(A2,3(1X,F18.8),/)') elem(natom), coor(:,natom)
  close(fid)
 end subroutine gen_gau_opt_gjf
 

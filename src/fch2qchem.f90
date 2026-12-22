@@ -10,9 +10,10 @@ program main
  implicit none
  integer :: k, narg, narg_fixed, job_type, npair
  ! narg = raw nargin; narg_fixed = filtered nargin, counting from 1
- ! job_type = 0/1/2/3/4/5/6/7/8 for
- ! HF/GVB/SF-CIS/SA-SF-CIS/SF-TDDFT/SA-SF-DFT/MRSF-TDA/ADC(2)/SOS-ADC(2)
- character(len=8) :: str, args(4)
+ ! job_type = 0~15 for HF/GVB/SF-CIS/SA-SF-CIS/SF-TDDFT/SA-SF-DFT/MRSF-TDA/
+ !  ADC(2)/IP-ADC(2)/EA-ADC(2)/ADC(2)-X/SOS-ADC(2)/SOS-ADC(2)-x/ADC(3)/
+ !  IP-ADC(3)/EA-ADC(3)
+ character(len=9) :: str, args(4)
  character(len=240) :: fchname
  character(len=58), parameter :: error_warn = ' ERROR in program fch2qchem: wro&
                                               &ng command line arguments!'
@@ -21,16 +22,24 @@ program main
  narg = iargc()
  if(narg<1 .or. narg>4) then
   write(6,'(/,A)') error_warn
-  write(6,'(A)')  ' Example 1 (HF/DFT)    : fch2qchem h2o.fch'
-  write(6,'(A)')  ' Example 2 (GVB)       : fch2qchem h2o.fch -gvb 2 (nopen is auto-detected)'
-  write(6,'(A)')  ' Example 3 (SF-CIS)    : fch2qchem high_spin.fch -sfcis'
-  write(6,'(A)')  ' Example 4 (SA-SF-CIS) : fch2qchem high_spin.fch -sasfcis'
-  write(6,'(A)')  ' Example 5 (SF-TDDFT)  : fch2qchem high_spin.fch -sf'
-  write(6,'(A)')  ' Example 6 (SA-SF-DFT) : fch2qchem high_spin.fch -sasf'
-  write(6,'(A)')  ' Example 7 (MRSF-TDA)  : fch2qchem high_spin.fch -mrsf'
-  write(6,'(A)')  ' Example 8 (ADC(2))    : fch2qchem high_spin.fch -adc2'
-  write(6,'(A,/)')' Example 9 (SOS-ADC(2)): fch2qchem high_spin.fch -sosadc2'
-  write(6,'(A)')  ' You can append a ''-nocopy'' argument to disable the automatic'
+  write(6,'(A)')  ' Example 1  (HF/DFT)   : fch2qchem h2o.fch'
+  write(6,'(A)')  ' Example 2  (GVB)      : fch2qchem h2o.fch -gvb 2 (nopen is &
+                  &auto-detected)'
+  write(6,'(A)')  ' Example 3  (SF-CIS)   : fch2qchem high_spin.fch -sfcis'
+  write(6,'(A)')  ' Example 4  (SA-SF-CIS): fch2qchem high_spin.fch -sasfcis'
+  write(6,'(A)')  ' Example 5  (SF-TDDFT) : fch2qchem high_spin.fch -sf'
+  write(6,'(A)')  ' Example 6  (SA-SF-DFT): fch2qchem high_spin.fch -sasf'
+  write(6,'(A)')  ' Example 7  (MRSF-TDA) : fch2qchem high_spin.fch -mrsf'
+  write(6,'(A)')  ' Example 8  (ADC(2))   : fch2qchem h2o.fch -adc2'
+  write(6,'(A)')  ' Example 9  (IP-ADC(2)): fch2qchem h2o.fch -ipadc2'
+  write(6,'(A)')  ' Example 10 (EA-ADC(2)): fch2qchem h2o.fch -eaadc2'
+  write(6,'(A)')  ' Example 11 (ADC(2)-x) : fch2qchem h2o.fch -adc2x'
+  write(6,'(A)')  ' Example 12 (SOS-ADC(2))  : fch2qchem h2o.fch -sosadc2'
+  write(6,'(A)')  ' Example 13 (SOS-ADC(2)-x): fch2qchem h2o.fch -sosadc2x'
+  write(6,'(A)')  ' Example 14 (ADC(3))   : fch2qchem h2o.fch -adc3'
+  write(6,'(A)')  ' Example 15 (IP-ADC(3)): fch2qchem h2o.fch -ipadc3'
+  write(6,'(A,/)')' Example 16 (EA-ADC(3)): fch2qchem h2o.fch -eaadc3'
+  write(6,'(A)')  ' You can append a `-nocopy` argument to disable the automatic'
   write(6,'(A,/)')' folder moving into $QCSCRATCH/, e.g. fch2qchem h2o.fch -nocopy'
    stop
  end if
@@ -82,57 +91,104 @@ program main
   case('-sfcis')
    if(narg_fixed == 3) then
     write(6,'(/,A)') error_warn
-    write(6,'(A)') "Only two arguments are allowed when '-sfcis' is specified."
+    write(6,'(A)') 'Only two arguments are allowed when `-sfcis` is specified.'
     stop
    end if
    job_type = 2
   case('-sasfcis')
    if(narg_fixed == 3) then
     write(6,'(/,A)') error_warn
-    write(6,'(A)') "Only two arguments are allowed when '-sasfcis' is specified."
+    write(6,'(A)') 'Only two arguments are allowed when `-sasfcis` is specified.'
     stop
    end if
    job_type = 3
   case('-sf')
    if(narg_fixed == 3) then
     write(6,'(/,A)') error_warn
-    write(6,'(A)') "Only two arguments are allowed when '-sf' is specified."
+    write(6,'(A)') 'Only two arguments are allowed when `-sf` is specified.'
     stop
    end if
    job_type = 4
   case('-sasf')
    if(narg_fixed == 3) then
     write(6,'(/,A)') error_warn
-    write(6,'(A)') "Only two arguments are allowed when '-sasf' is specified."
+    write(6,'(A)') 'Only two arguments are allowed when `-sasf` is specified.'
     stop
    end if
    job_type = 5
   case('-mrsf')
    if(narg_fixed == 3) then
     write(6,'(/,A)') error_warn
-    write(6,'(A)') "Only two arguments are allowed when '-mrsf' is specified."
+    write(6,'(A)') 'Only two arguments are allowed when `-mrsf` is specified.'
     stop
    end if
    job_type = 6
   case('-adc2')
    if(narg_fixed == 3) then
     write(6,'(/,A)') error_warn
-    write(6,'(A)') "Only two arguments are allowed when '-adc2' is specified."
+    write(6,'(A)') 'Only two arguments are allowed when `-adc2` is specified.'
     stop
    end if
    job_type = 7
-  case('-sosadc2')
+  case('-ipadc2')
    if(narg_fixed == 3) then
     write(6,'(/,A)') error_warn
-    write(6,'(A)') "Only two arguments are allowed when '-sosadc2' is specified."
+    write(6,'(A)') 'Only two arguments are allowed when `-ipadc2` is specified.'
     stop
    end if
    job_type = 8
+  case('-eaadc2')
+   if(narg_fixed == 3) then
+    write(6,'(/,A)') error_warn
+    write(6,'(A)') 'Only two arguments are allowed when `-eaadc2` is specified.'
+    stop
+   end if
+   job_type = 9
+  case('-adc2x')
+   if(narg_fixed == 3) then
+    write(6,'(/,A)') error_warn
+    write(6,'(A)') 'Only two arguments are allowed when `-adc2x` is specified.'
+    stop
+   end if
+   job_type = 10
+  case('-sosadc2')
+   if(narg_fixed == 3) then
+    write(6,'(/,A)') error_warn
+    write(6,'(A)') 'Only two arguments are allowed when `-sosadc2` is specified.'
+    stop
+   end if
+   job_type = 11
+  case('-sosadc2x')
+   if(narg_fixed == 3) then
+    write(6,'(/,A)') error_warn
+    write(6,'(A)') 'Only two arguments are allowed when `-sosadc2x` is specified.'
+    stop
+   end if
+   job_type = 12
+  case('-adc3')
+   if(narg_fixed == 3) then
+    write(6,'(/,A)') error_warn
+    write(6,'(A)') 'Only two arguments are allowed when `-adc3` is specified.'
+    stop
+   end if
+   job_type = 13
+  case('-ipadc3')
+   if(narg_fixed == 3) then
+    write(6,'(/,A)') error_warn
+    write(6,'(A)') 'Only two arguments are allowed when `-ipadc3` is specified.'
+    stop
+   end if
+   job_type = 14
+  case('-eaadc3')
+   if(narg_fixed == 3) then
+    write(6,'(/,A)') error_warn
+    write(6,'(A)') 'Only two arguments are allowed when `-eaadc3` is specified.'
+    stop
+   end if
+   job_type = 15
   case default
    write(6,'(/,A)') error_warn
-   write(6,'(A)') 'The 2nd argument can only be one of -gvb/-sasfcis/-sfcis/-sf&
-                  &/-sasf/-adc2/'
-   write(6,'(A)') '-sosadc2. But got '//TRIM(str)
+   write(6,'(A)') 'Invalid argument `'//str//'`'
    stop
   end select
  end if
@@ -150,6 +206,7 @@ subroutine fch2qchem(fchname, job_type, npair, nocopy)
  character(len=2) :: str2 = '  '
  character(len=1), parameter :: am_type(-1:6) = ['L','S','P','D','F','G','H','I']
  character(len=1), parameter :: am_type1(0:6) = ['s','p','d','f','g','h','i']
+ character(len=31), parameter :: error_warn = 'ERROR in subroutine fch2qchem: '
  character(len=240) :: proname, inpname, dirname
  character(len=240), intent(in) :: fchname
  real(kind=8), allocatable :: coeff0(:,:), coeff(:,:)
@@ -157,8 +214,7 @@ subroutine fch2qchem(fchname, job_type, npair, nocopy)
  logical, intent(in) :: nocopy
 
  if(npair>0 .and. job_type/=1) then
-  write(6,'(/,A)') 'ERROR in subroutine fch2qchem: npair>0 is only allowed for &
-                   &a GVB job.'
+  write(6,'(/,A)') error_warn//'npair>0 is only allowed for a GVB job.'
   write(6,'(A,I0)') 'job_type=1 is expected, but got ', job_type
   stop
  end if
@@ -176,23 +232,20 @@ subroutine fch2qchem(fchname, job_type, npair, nocopy)
 
  call check_uhf_in_fch(fchname, uhf) ! determine whether UHF
  if((job_type==3 .or. job_type==5 .or. job_type==6) .and. uhf) then
-  write(6,'(/,A)') 'ERROR in subroutine fch2qchem: SA-SF-/MRSF- methods must be&
-                   & based on an ROHF'
+  write(6,'(/,A)') error_warn//'SA-SF-/MRSF- methods must be based on the ROHF'
   write(6,'(A)') '/ROKS reference. It seems that you provide a UHF/UKS .fch(k) &
                  &file.'
   stop
  end if
  if(job_type==4 .and. (.not.uhf)) then
-  write(6,'(/,A)') 'ERROR in subroutine fch2qchem: SF-TDDFT must be based on a&
-                   & UHF/UKS reference'
+  write(6,'(/,A)') error_warn//'SF-TDDFT must be based on the UHF/UKS reference'
   write(6,'(A)') 'in Q-Chem. It seems that you provide an ROHF/ROKS .fch(k) file.'
   stop
  end if
 
  call read_fch(fchname, uhf)
  if(job_type>1 .and. job_type<7 .and. mult<3) then
-  write(6,'(/,A)') 'ERROR in subroutine fch2qchem: SF-type methods must be base&
-                   &d on a high-spin'
+  write(6,'(/,A)') error_warn//'SF-type methods must be based on the high-spin'
   write(6,'(A)') 'reference wave function, where the spin multiplicity should b&
                  &e >=3.'
   stop
@@ -220,13 +273,20 @@ subroutine fch2qchem(fchname, job_type, npair, nocopy)
  write(fid,'(A,/)') '$end'
 
  write(fid,'(A)') '$rem'
- if(job_type == 7) then
+ select case(job_type)
+ case(7,8,9) ! EE-/IP-/EA-ADC(2)
   write(fid,'(A)') 'method adc(2)'
- else if(job_type == 8) then
+ case(10)
+  write(fid,'(A)') 'method adc(2)-x'
+ case(11)
   write(fid,'(A)') 'method sos-adc(2)'
- else
+ case(12)
+  write(fid,'(A)') 'method sos-adc(2)-x'
+ case(13,14,15) ! EE-/IP-/EA-ADC(3)
+  write(fid,'(A)') 'method adc(3)'
+ case default
   write(fid,'(A)') 'method hf'
- end if
+ end select
  if(uhf) then ! UHF
   write(fid,'(A)') 'unrestricted true'
  else         ! R(O)HF
@@ -261,9 +321,15 @@ subroutine fch2qchem(fchname, job_type, npair, nocopy)
   write(fid,'(A)') 'eom_corr cis'
   write(fid,'(A)') 'ccman2 false'
   write(fid,'(A)') 'sf_states 5'
- else if(job_type==7 .or. job_type==8) then
+ else if(job_type>6 .and. job_type<16) then
   write(fid,'(A)') 'aux_basis RIMP2-cc-pVTZ'
-  write(fid,'(A)') 'ee_states = 3'
+  if(job_type==8 .or. job_type==14) then
+   write(fid,'(A)') 'ip_states = 3'
+  else if(job_type==9 .or. job_type==15) then
+   write(fid,'(A)') 'ea_states = 3'
+  else
+   write(fid,'(A)') 'ee_states = 3'
+  end if
   write(fid,'(A)') 'n_frozen_core = fc'
   write(fid,'(A)') 'adc_davidson_maxiter 120'
  end if

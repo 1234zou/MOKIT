@@ -50,7 +50,8 @@ module fch_content
  real(kind=8), allocatable :: tot_dm(:,:)       ! Total SCF Density
  real(kind=8), allocatable :: spin_dm(:,:)      ! Spin SCF Density
  real(kind=8), allocatable :: mull_char(:)      ! Mulliken Charges
- real(kind=8), allocatable :: force_const(:,:)  ! Cartesian Force Constants
+ real(kind=8), allocatable :: grad(:)           ! Cartesian Gradient (3*N)
+ real(kind=8), allocatable :: force_const(:,:)  ! Cartesian Force Constants (3N,3N)
  real(kind=8), allocatable :: vibe2(:)          ! Vib-E2, size 14*nmode
  real(kind=8), allocatable :: norm_mode(:,:)    ! Vib-Modes
  real(kind=8), allocatable :: rnuc(:) ! nuclear charges with real(kind=8) type
@@ -213,16 +214,16 @@ subroutine read_fch(fchname, uhf)
  integer :: i, j, fid
  integer :: ncoeff ! = nbf*nif
  integer, allocatable :: itmp(:)
- character(len=240) :: buf
- character(len=240), intent(in) :: fchname
  real(kind=8) :: sum_res
  real(kind=8), allocatable :: coor0(:) ! Cartesian coordinates
  real(kind=8), allocatable :: coeff(:) ! MOs, nbf*nif
+ character(len=30), parameter :: error_warn = 'ERROR in subroutine read_fch: '
+ character(len=240) :: buf
+ character(len=240), intent(in) :: fchname
  logical, intent(in) :: uhf
  logical :: ecp, has_rnuc, int_atom_typ
 
  ecp = .false.; has_rnuc = .false.; buf = ' '
-
  call find_specified_suffix(fchname, '.fch', i)
  open(newunit=fid,file=TRIM(fchname),status='old',position='rewind')
 
@@ -231,6 +232,7 @@ subroutine read_fch(fchname, uhf)
   read(fid,'(A)') buf
   if(buf(1:6) == 'Charge') exit
  end do
+
  BACKSPACE(fid)
  read(fid,'(A49,2X,I10)') buf, charge
  read(fid,'(A49,2X,I10)') buf, mult
@@ -243,8 +245,7 @@ subroutine read_fch(fchname, uhf)
 
  nopen = na - nb
  if(nopen < 0) then
-  write(6,'(/,A)') 'ERROR in subroutine read_fch: The number of alpha electrons&
-                   & is less than'
+  write(6,'(/,A)') error_warn//'The number of alpha electrons is less than'
   write(6,'(A)') 'that of beta electrons!'
   write(6,'(A)') 'fchname='//TRIM(fchname)
   write(6,'(2(A,I0))') 'na=', na, ', nb=', nb
@@ -347,7 +348,7 @@ subroutine read_fch(fchname, uhf)
   read(fid,'(A49,2X,I10)') buf, nprim
   read(fid,'(A49,2X,I10)') buf, ncontr
  case default
-  write(6,'(/,A,I0)') 'ERROR in subroutine read_fch: invalid i=', i
+  write(6,'(/,A,I0)') error_warn//'invalid i=', i
   write(6,'(A)') 'Unsupported file format, or this file is incomplete.'
   write(6,'(A)') 'Filename='//TRIM(fchname)
   close(fid)
@@ -469,8 +470,7 @@ subroutine read_fch(fchname, uhf)
  if(uhf) then
   read(fid,'(A)') buf
   if(buf(1:12) /= 'Beta Orbital') then
-   write(6,'(/,A)') "ERROR in subroutine read_fch: no 'Beta Orbital' found in t&
-                    &his .fch(k) file,"
+   write(6,'(/,A)') error_warn//'no `Beta Orbital` found in this .fch(k) file,'
    write(6,'(A)') "but you specify '-uhf'. fchname="//TRIM(fchname)
    close(fid)
    stop
@@ -513,7 +513,7 @@ subroutine read_fch(fchname, uhf)
  read(fid,'(5(1X,ES15.8))') ((tot_dm(j,i),j=1,i),i=1,nbf)
  forall(i=1:nbf,j=1:nbf,i>j) tot_dm(i,j) = tot_dm(j,i)
 
- if(uhf) then   ! read Spin SCF Density
+ if(uhf) then ! read Spin SCF Density
   do while(.true.)
    read(fid,'(A)',iostat=i) buf
    if(i /= 0) then
@@ -527,18 +527,29 @@ subroutine read_fch(fchname, uhf)
   forall(i=1:nbf,j=1:nbf,i>j) spin_dm(i,j) = spin_dm(j,i)
  end if
 
+ ! if there exists Cartesian Gradient, read this array
+ do while(.true.)
+  read(fid,'(A)',iostat=i) buf
+  if(i /= 0) exit
+  if(buf(1:11) == 'Cartesian G') then
+   allocate(grad(3*natom), source=0d0)
+   read(fid,*) grad
+   exit
+  end if
+ end do ! for while
+
  close(fid)
 
  if(allocated(rnuc) .and. ecp) then
   sum_res = 0d0
   do i = 1, natom, 1
    if(iatom_type(i) == 1000) cycle ! skip ghost atoms
-   sum_res = sum_res + DABS(DBLE(ielem(i))- RNFroz(i) - rnuc(i))
+   sum_res = sum_res + DABS(DBLE(ielem(i)) - RNFroz(i) - rnuc(i))
   end do ! for i
   if(sum_res < 1d-6) then
    deallocate(rnuc)
   else
-   write(6,'(/,A)') 'ERROR in subroutine read_fch: unknown basis type.'
+   write(6,'(/,A)') error_warn//'unknown basis type.'
    write(6,'(A)') 'This seems not an all-electron basis set, not with ECP/PP, n&
                   &ot semi-empirical.'
    stop
@@ -599,6 +610,8 @@ subroutine free_arrays_in_fch_content()
  if(allocated(tot_dm)) deallocate(tot_dm)
  if(allocated(spin_dm)) deallocate(spin_dm)
  if(allocated(mull_char)) deallocate(mull_char)
+ if(allocated(grad)) deallocate(grad)
+ if(allocated(force_const)) deallocate(force_const)
 end subroutine free_arrays_in_fch_content
 
 end module fch_content
@@ -1178,8 +1191,13 @@ subroutine write_fch(fchname)
   write(fid,'(5(1X,ES15.8))') mull_char
  end if
 
+ k = 3*natom
+ if(allocated(grad)) then
+  write(fid,'(A,I12)') 'Cartesian Gradient                         R   N=',k
+  write(fid,'(5(1X,ES15.8))') grad
+ end if
+
  if(allocated(force_const)) then
-  k = 3*natom
   len_fc = k*(k+1)/2
   write(fid,'(A,I12)') 'Cartesian Force Constants                  R   N=',len_fc
   write(fid,'(5(1X,ES15.8))') ((force_const(j,i),j=1,i),i=1,k)
@@ -1195,8 +1213,7 @@ subroutine write_fch(fchname)
   write(fid,'(5(1X,ES15.8))') (ram(ielem(i)),i=1,natom)
   write(fid,'(A,4X,I8)') 'Vib-E2                                     R   N=',nmode*14
   write(fid,'(5(1X,ES15.8))') vibe2
-  j = nmode*3*natom
-  write(fid,'(A,4X,I8)') 'Vib-Modes                                  R   N=',j
+  write(fid,'(A,4X,I8)') 'Vib-Modes                                  R   N=',nmode*k
   write(fid,'(5(1X,ES15.8))') norm_mode
  end if
 

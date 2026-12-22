@@ -51,7 +51,7 @@ program main
   write(6,'(A)')   '  RASSCF_prog=OpenMolcas/Dalton/Gaussian/Molpro'
   write(6,'(A)')   '   RASCI_prog=OpenMolcas/Dalton/Gaussian/Molpro/ORCA'
   write(6,'(A)')   '   NEVPT_prog=PySCF/ORCA/Molpro/BDF/OpenMolcas'
-  write(6,'(A)')   '   CASPT_prog=ORCA/Molpro/OpenMolcas'
+  write(6,'(A)')   '   CASPT_prog=PySCF/ORCA/Molpro/OpenMolcas'
   write(6,'(A)')   '  MCPDFT_prog=PySCF/OpenMolcas/GAMESS'
   write(6,'(A)')   '  MRCISD_prog=OpenMolcas/Molpro/ORCA/Gaussian/GAMESS/PSI4/Dalton'
   write(6,'(A)')   '      CtrType=1/2/3 for uc-/ic-/FIC-MRCISD'

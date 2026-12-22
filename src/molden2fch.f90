@@ -116,12 +116,13 @@ program main
   '-cp2k  ','-dalton','-et    ','-molcas','-molpro','-mrcc  ','-nwchem', &
   '-orca  ','-psi4  ','-pyscf ','-tm    ']
  character(len=14) :: str14
+ character(len=29), parameter :: error_warn = 'ERROR in program molden2fch: '
  character(len=240) :: molden
  logical :: natorb
 
  narg = iargc()
  if(narg<2 .or. narg>3) then
-  write(6,'(/,A)') ' ERROR in program molden2fch: wrong command line arguments!'
+  write(6,'(/,1X,A)') error_warn//'wrong command line arguments!'
   write(6,'(A)') ' Example  1: molden2fch a.molden -bagel'
   write(6,'(A)') ' Example  2: molden2fch a.molden -cfour (only for CFOUR v2.1)'
   do i = 3, n, 1
@@ -148,18 +149,16 @@ program main
  end do ! for i
 
  if(iprog == n+1) then
-  write(6,'(/,A)') 'ERROR in program molden2fch: this molden format cannot be r&
-                   &ecognized.'
+  write(6,'(/,A)') error_warn//'this molden format cannot be recognized.'
   write(6,'(A)') 'molden format strongly depends on quantum chemistry programs.&
-                 & So this utility'
-  write(6,'(A)') 'requires you to specify a program name.'
+                 & So this'
+  write(6,'(A)') 'utility requires you to specify a program name.'
   stop
  end if
 
  if(iprog == 0) then ! try to detect the QC program, `-no` not supported
   if(narg > 2) then
-   write(6,'(/,A)') 'ERROR in program molden2fch: currently no more argument is&
-                    & accepted after'
+   write(6,'(/,A)') error_warn//'currently no more argument is accepted after'
    write(6,'(A)') '--QbicsMolstar'
    stop
   end if
@@ -169,8 +168,7 @@ program main
   if(narg == 3) then
    call getarg(3, str3)
    if(str3 /= '-no') then
-    write(6,'(/,A)') "ERROR in program molden2fch: the 3rd argument can only be &
-                     &'-no'"
+    write(6,'(/,A)') error_warn//'the 3rd argument can only be `-no`'
     stop
    end if
    natorb = .true.
@@ -722,7 +720,7 @@ subroutine molden2fch(molden, iprog, natorb)
  case(11) ! PSI4, nothing to do
  case(12) ! PySCF, nothing to do
   if(ANY(shell_type < -4)) then
-   write(6,'(/,A)') error_warn//'PySCF cannot generate .molden file for'
+   write(6,'(/,A)') error_warn//'PySCF does not generate .molden file for'
    write(6,'(A)') 'angular momentum >=h. This molden file is suspicious.'
    stop
   end if

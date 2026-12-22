@@ -141,7 +141,7 @@ end subroutine fake_mdci_nat_using_gbw
 ! This subroutine requires PySCF installed.
 subroutine get_gau_ao_ovlp_from_pyscf(fchname, nbf, ao_ovlp)
  implicit none
- integer :: i, k, fid, fid1
+ integer :: i, k, fid, fid1, getpid
  integer, intent(in) :: nbf
 !f2py intent(in) :: nbf
  real(kind=8), intent(out) :: ao_ovlp(nbf,nbf)
@@ -152,7 +152,7 @@ subroutine get_gau_ao_ovlp_from_pyscf(fchname, nbf, ao_ovlp)
 !f2py intent(in) :: fchname
  character(len=256) :: longbuf
 
- call get_a_random_int(k)
+ k = getpid()
  call find_specified_suffix(fchname, '.fch', i)
  write(new_fch,'(A,I0,A)') fchname(1:i-1)//'_',k+1,'.fch'
  write(pyname1,'(A,I0,A)') fchname(1:i-1)//'_',k+1,'.py'
@@ -203,7 +203,7 @@ end subroutine get_gau_ao_ovlp_from_pyscf
 ! This subroutine requires PySCF installed.
 subroutine get_gau_ao_dip_from_pyscf(fchname, nbf, ao_dip)
  implicit none
- integer :: i, k, fid, fid1
+ integer :: i, k, fid, fid1, getpid
  integer, intent(in) :: nbf
 !f2py intent(in) :: nbf
  real(kind=8), intent(out) :: ao_dip(nbf,nbf,3)
@@ -214,7 +214,7 @@ subroutine get_gau_ao_dip_from_pyscf(fchname, nbf, ao_dip)
 !f2py intent(in) :: fchname
  character(len=256) :: longbuf
 
- call get_a_random_int(k)
+ k = getpid()
  call find_specified_suffix(fchname, '.fch', i)
  write(new_fch,'(A,I0,A)') fchname(1:i-1)//'_',k+1,'.fch'
  write(pyname1,'(A,I0,A)') fchname(1:i-1)//'_',k+1,'.py'
@@ -417,7 +417,7 @@ end subroutine get_ao_dip_using_fch
 subroutine call_gaussian_gen47_from_fch(fchname, file47)
  use util_wrapper, only: unfchk
  implicit none
- integer :: i, k, fid
+ integer :: i, k, fid, getpid
  character(len=10) :: str
  character(len=24) :: mem
  character(len=240), intent(in) :: fchname
@@ -425,7 +425,7 @@ subroutine call_gaussian_gen47_from_fch(fchname, file47)
  character(len=240) :: gau_path, proname, chkname, gjfname, logname
  character(len=481) :: buf
 
- call get_a_random_int(i)
+ i = getpid()
  write(str,'(I0)') i
 
  call find_specified_suffix(fchname, '.fch', i)
@@ -517,12 +517,14 @@ end subroutine read_ao_dip_from_47
 subroutine get_gau_path(gau_path)
  implicit none
  integer :: i
- character(len=240) :: g(3)
+ character(len=34), parameter :: error_warn='ERROR in subroutine get_gau_path: '
+ character(len=240) :: g(4)
  character(len=240), intent(out) :: gau_path
+!f2py intent(out) :: gau_path
  character(len=480) :: buf
  logical :: alive
 
- gau_path = ' '
+ buf = ' '; gau_path = ' '
  call getenv('GAUSS_EXEDIR', buf)
  ! in case that the $GAUSS_EXEDIR is too long, use buf to store it
 
@@ -534,13 +536,12 @@ subroutine get_gau_path(gau_path)
 #ifdef _WIN32
  i = INDEX(buf, '\', back=.true.)
  if(i == 0) then
-  write(6,'(/,A)') "ERROR in subroutine get_gau_path: no '\' symbol found in ga&
-                   &u_path="//TRIM(buf)
+  write(6,'(/,A)') error_warn//'no `\` symbol found in gau_path='//TRIM(buf)
   stop
  end if
  buf = """"//TRIM(buf)//'\g'//buf(i+2:i+3)//".exe"""
  if(LEN_TRIM(buf) > 240) then
-  write(6,'(/,A)') 'ERROR in subroutine get_gau_path: Gaussian path is too long!'
+  write(6,'(/,A)') error_warn//'Gaussian path is too long!'
   write(6,'(A)') 'Please install your Gaussian program in a shorter path.'
   stop
  end if
@@ -549,11 +550,10 @@ subroutine get_gau_path(gau_path)
 #else
  i = INDEX(buf, ':', back=.true.)
  if(i == 0) then
-  write(6,'(/,A)') "ERROR in subroutine get_gau_path: no ':' symbol found in g&
-                   &au_path="//TRIM(buf)
+  write(6,'(/,A)') error_warn//'no `:` symbol found in gau_path='//TRIM(buf)
   write(6,'(/,A)') 'This error often occurs when your machine has no (or has i&
                    &ncorrect) Gaussian'
-  write(6,'(A)') 'environment variables. Here a correct example is shown:'
+  write(6,'(A)') 'environment variables. A correct example is shown below:'
   write(6,'(A)') REPEAT('-',45)
   write(6,'(A)') ' export g16root=/opt'
   write(6,'(A)') ' source $g16root/g16/bsd/g16.profile'
@@ -562,13 +562,13 @@ subroutine get_gau_path(gau_path)
   write(6,'(A)') 'Please check your Gaussian environment variables according to&
                  & the example shown'
   write(6,'(A)') 'above.'
-  write(6,'(A,/)') "Also note: DO NOT write 'export GAUSS_EXEDIR', it is useless."
+  write(6,'(A,/)') 'Also note: DO NOT write `export GAUSS_EXEDIR`, it is useless.'
   stop
  end if
 
  buf = buf(i+1:)
  if(LEN_TRIM(buf) > 240) then
-  write(6,'(/,A)') 'ERROR in subroutine get_gau_path: Gaussian path is too long!'
+  write(6,'(/,A)') error_warn//'Gaussian path is too long!'
   write(6,'(A)') 'Please install your Gaussian program in a shorter path.'
   stop
  end if
@@ -576,10 +576,10 @@ subroutine get_gau_path(gau_path)
  g(1) = TRIM(gau_path)//'/g03'
  g(2) = TRIM(gau_path)//'/g09'
  g(3) = TRIM(gau_path)//'/g16'
- ! maybe extended to g25 in 2026
+ g(4) = TRIM(gau_path)//'/g26'
 
  alive = .false.
- do i = 3, 1, -1
+ do i = 4, 1, -1
   inquire(file=TRIM(g(i)),exist=alive)
   if(alive) then
    gau_path = g(i)
@@ -588,8 +588,7 @@ subroutine get_gau_path(gau_path)
  end do ! for i
 
  if(.not. alive) then
-  write(6,'(/,A)') 'ERROR in subroutine get_gau_path: Gaussian is not found in&
-                  & your node/machine.'
+  write(6,'(/,A)') error_warn//'Gaussian is not found in your node/machine.'
   write(6,'(A)') 'Please check whether you have installed Gaussian correctly.'
   stop
  end if
@@ -599,16 +598,17 @@ end subroutine get_gau_path
 ! find/get the absolute path of a specified binary executable
 subroutine get_exe_path(exe_name, exe_path)
  implicit none
- integer :: i, fid, SYSTEM
+ integer :: i, fid, getpid, SYSTEM
  character(len=30) :: fname
  character(len=*), intent(in) :: exe_name
+!f2py intent(in) :: exe_name
  character(len=240), intent(out) :: exe_path
+!f2py intent(out) :: exe_path
 
- exe_path = ' '
- call get_a_random_int(i)
+ fname = ' '; exe_path = ' '; i = getpid()
  write(fname,'(A,I0)') 'mokit.'//TRIM(exe_name)//'.', i
 
- i = SYSTEM('which '//TRIM(exe_name)//' >'//TRIM(fname)//" 2>&1")
+ i = SYSTEM('which '//TRIM(exe_name)//' > '//TRIM(fname)//' 2>&1')
  if(i /= 0) then
   call delete_file(TRIM(fname))
   exe_path = 'NOT FOUND'
@@ -638,19 +638,75 @@ subroutine get_psi4_path(psi4_path)
  call getenv('PSI4', psi4_path)
  if(LEN_TRIM(psi4_path) > 0) return
  ! $PSI4 has higher priority than 'which psi4'
-
  call get_exe_path('psi4', psi4_path)
 end subroutine get_psi4_path
 
+! get/find PySCF program path
+subroutine get_pyscf_path(pyscf_path)
+ implicit none
+ integer :: i, fid, getpid, SYSTEM
+ character(len=30) :: fname
+ character(len=240) :: buf
+ character(len=240), intent(out) :: pyscf_path
+!f2py intent(out) :: pyscf_path
+
+ pyscf_path = 'NOT FOUND'
+ buf = 'python -c "import pyscf, os; print(os.path.dirname(pyscf.__file__))" > '
+ i = getpid()
+ write(fname,'(A,I0)') 'mokit.pyscf.', i
+ i = SYSTEM(TRIM(buf)//TRIM(fname)//' 2>&1')
+ if(i /= 0) then
+  call delete_file(TRIM(fname))
+  return
+ end if
+
+ open(newunit=fid,file=TRIM(fname),status='old',position='rewind')
+ read(fid,'(A)') pyscf_path
+ close(fid, status='delete')
+end subroutine get_pyscf_path
+
+! determine `HF_prog` automatically
+subroutine find_hf_prog(hf_prog)
+ implicit none
+ character(len=10), intent(out) :: hf_prog
+!f2py intent(out) :: hf_prog
+ character(len=240) :: gau_path, pyscf_path, orca_path, psi4_path
+
+ hf_prog = ' '
+ call get_gau_path(gau_path)
+
+ if(TRIM(gau_path) == 'NOT FOUND') then
+  call get_pyscf_path(pyscf_path)
+  if(TRIM(pyscf_path) == 'NOT FOUND') then
+   call get_exe_path('orca', orca_path)
+   if(TRIM(orca_path) == 'NOT FOUND') then
+    call get_psi4_path(psi4_path)
+    if(TRIM(psi4_path) == 'NOT FOUND') then
+     write(6,'(/,A)') 'ERROR in subroutine find_hf_prog: none of Gaussian/PySCF&
+                      &/ORCA/PSI4 is'
+     write(6,'(A)') 'fonud. Failed to determine `HF_prog`.'
+     stop
+    else ! PSI4 software package found
+     hf_prog = 'psi4'
+    end if
+   else ! ORCA software package found
+    hf_prog = 'orca'
+   end if
+  else ! PySCF software package found
+   hf_prog = 'pyscf'
+  end if
+ else ! Gaussian software package found
+  hf_prog = 'gaussian'
+ end if
+end subroutine find_hf_prog
+
 subroutine get_current_dir(dirname)
  implicit none
- integer :: i, fid, SYSTEM
+ integer :: i, fid, getpid, SYSTEM
  character(len=30) :: fname
  character(len=240), intent(out) :: dirname
 
- dirname = ' '
- call get_a_random_int(i)
-
+ dirname = ' '; i = getpid()
 #ifdef _WIN32
  write(fname,'(A,I0)') 'mokit.cd.', i
  i = SYSTEM('cd >'//TRIM(fname)//' 2>&1')
@@ -961,13 +1017,12 @@ end subroutine submit_molcas_job
 ! have to find its version.
 subroutine get_psi4_version(version)
  implicit none
- integer :: i, fid, SYSTEM
+ integer :: i, fid, getpid, SYSTEM
  character(len=10), intent(out) :: version
  character(len=30) :: fname
  character(len=240) :: psi4_path
 
- version = ' '; psi4_path = ' '
- call get_a_random_int(i)
+ version = ' '; psi4_path = ' '; i = getpid()
  write(fname,'(A,I0)') 'psi4.ver.', i
 
  call getenv('PSI4', psi4_path)
@@ -1040,13 +1095,12 @@ end subroutine submit_qchem_job
 ! and add `-t` accordingly.
 subroutine get_molpro_version(version)
  implicit none
- integer :: i, fid
+ integer :: i, fid, getpid
  character(len=10), intent(out) :: version
  character(len=25) :: fname
  character(len=50) :: buf
 
- version = ' '
- call get_a_random_int(i)
+ version = ' '; i = getpid()
  write(fname,'(A,I0)') 'molpro.ver.', i
  buf = 'molpro --version >'//TRIM(fname)//" 2>&1"
  call run_command(TRIM(buf), .false., .false.)
@@ -1190,13 +1244,13 @@ end subroutine submit_pyscf_job
 !  need to specify an input name, but specifying an outname is required here
 subroutine submit_cfour_job(nproc, outname, omp)
  implicit none
- integer :: i, fid, SYSTEM
+ integer :: i, fid, getpid, SYSTEM
  integer, intent(in) :: nproc
  character(len=20) :: shname
  character(len=240), intent(in) :: outname
  logical, intent(in) :: omp
 
- call get_a_random_int(i)
+ i = getpid()
  write(shname,'(I0,A)') i, '.sh'
  open(newunit=fid,file=TRIM(shname),status='replace')
 
@@ -1223,7 +1277,7 @@ end subroutine submit_cfour_job
 
 subroutine submit_dalton_job(proname, mem, nproc, mpi, sirius, noarch, del_sout)
  implicit none
- integer :: i, fid, SYSTEM
+ integer :: i, fid, getpid, SYSTEM
  integer, intent(in) :: mem, nproc
  character(len=20) :: shname
  character(len=240) :: sout
@@ -1243,7 +1297,7 @@ subroutine submit_dalton_job(proname, mem, nproc, mpi, sirius, noarch, del_sout)
  write(6,'(A)') '$'//TRIM(buf)
 
  if(mpi) then
-  call get_a_random_int(i)
+  i = getpid()
   write(shname,'(I0,A)') i, '.sh'
   open(newunit=fid,file=TRIM(shname),status='replace')
   write(fid,'(A)') 'unset DALTON_LAUNCHER'
@@ -1381,7 +1435,7 @@ end subroutine submit_cp2k_job
 subroutine gen_fch_from_gjf(gjfname, hf_fch, chkbasis, guess_read)
  use util_wrapper, only: formchk
  implicit none
- integer :: i, j, charge, mult, fid1, fid2
+ integer :: i, j, charge, mult, fid1, fid2, getpid
  character(len=4) :: method
  character(len=38), parameter :: error_warn = 'ERROR in subroutine gen_fch_from&
                                               &_gjf: '
@@ -1398,7 +1452,7 @@ subroutine gen_fch_from_gjf(gjfname, hf_fch, chkbasis, guess_read)
 
  call find_specified_suffix(gjfname, '.gjf', i)
  chkname = gjfname(1:i-1)//'.chk'
- call get_a_random_int(j)
+ j = getpid()
  write(tmpchk,'(A,I0,A)') gjfname(1:i-1)//'_',j,'.chk'
  write(tmpgjf,'(A,I0,A)') gjfname(1:i-1)//'_',j,'.gjf'
  write(tmpout,'(A,I0,A)') gjfname(1:i-1)//'_',j,'.log'
@@ -1458,14 +1512,13 @@ end subroutine gen_fch_from_gjf
 ! check/detect OpenMolcas is OpenMP version or MPI version
 subroutine check_molcas_is_omp(molcas_omp)
  implicit none
- integer :: i, fid, SYSTEM
+ integer :: i, fid, getpid, SYSTEM
  character(len=3) :: str
  character(len=30) :: fname
  character(len=240) :: buf
  logical, intent(out) :: molcas_omp
 
- str = ' '; molcas_omp = .true.
- call get_a_random_int(i)
+ str = ' '; molcas_omp = .true.; i = getpid()
  write(fname,'(A,I0)') 'molcas.ver.', i
  i = SYSTEM('pymolcas --banner >'//TRIM(fname)//" 2>&1")
 
@@ -1508,13 +1561,12 @@ end subroutine check_molcas_is_omp
 ! check/detect Dalton is MKL version or MPI version
 subroutine check_dalton_is_mpi(mpi)
  implicit none
- integer :: i, fid, SYSTEM
+ integer :: i, fid, getpid, SYSTEM
  character(len=30) :: fname
  character(len=240) :: buf
  logical, intent(out) :: mpi
 
- mpi = .false.
- call get_a_random_int(i)
+ mpi = .false.; i = getpid()
  write(fname,'(A,I0)') 'dalton.ver.', i
  i = SYSTEM('ldd `(which dalton.x)` >'//TRIM(fname)//" 2>&1")
 

@@ -94,45 +94,80 @@ def uhf_internal(mf, tol=1e-7, verbose=None):
     return mo, stable
 
 
+# check whether the wave function is converged and perform SOSCF
 def loop_soscf(mf):
     from mokit.lib.rwwfn import get_occ_from_na_nb, get_occ_from_na_nb2
+
     na, nb = mf.mol.nelec
     uhf = isinstance(mf, scf.uhf.UHF)
     if uhf:
         nif = mf.mo_coeff[0].shape[1]
+        aufbau_occ = get_occ_from_na_nb2(nif, na, nb)
     else:
         nif = mf.mo_coeff.shape[1]
-    old_cyc = mf.max_cycle
+        aufbau_occ = get_occ_from_na_nb(nif, na, nb)
+    old_cyc = mf.max_cycle # make a backup of max_cycle
     mf.max_cycle = 64
 
-    def is_descending_np(arr):
-        return np.all(arr[:-1] >= arr[1:])
+    def is_descending_array(arr):
+        return np.all(arr[..., :-1] >= arr[..., 1:])
+
+    def is_ascending_array(arr):
+        return np.all(arr[..., :-1] <= arr[..., 1:])
 
     for i in range(10):
-        run_kernel = not mf.converged
-        if mf.converged and not is_descending_np(mf.mo_occ):
-            if uhf:
-                occ = get_occ_from_na_nb2(nif, na, nb)
+        run_kernel = True
+        if mf.converged:
+            if is_descending_array(mf.mo_occ):
+                print('mf.mo_occ is in descending order')
+                if is_ascending_array(mf.mo_energy):
+                    print('mf.mo_energy is in acending order')
+                    run_kernel = False
+                else:
+                    print('Non-aufbau orbital energies detected. '
+                          'Reset to aufbau and re-optimize the wave function.')
+                    if uhf:
+                        e_a_idx = np.argsort(mf.mo_energy[0].round(9),kind='stable')
+                        mf.mo_coeff[0] = mf.mo_coeff[0][:,e_a_idx]
+                        e_b_idx = np.argsort(mf.mo_energy[1].round(9),kind='stable')
+                        mf.mo_coeff[1] = mf.mo_coeff[1][:,e_b_idx]
+                    else:
+                        e_idx = np.argsort(mf.mo_energy.round(9),kind='stable')
+                        mf.mo_coeff = mf.mo_coeff[:,e_idx]
             else:
-                occ = get_occ_from_na_nb(nif, na, nb)
-            mf.mo_occ = occ.copy()
-            run_kernel = True
+                print('Non-aufbau occupation numbers detected. '
+                      'Reset to aufbau and re-optimize the wave function.')
+                mf.mo_occ = aufbau_occ.copy()
         if run_kernel:
             if not isinstance(mf, newton_ah._CIAH_SOSCF):
                 mf = mf.newton()
             mf.kernel()
+            if i == 0:
+                old_e = mf.e_tot
+            else:
+                if abs(old_e-mf.e_tot) < 1e-5:
+                    print()
+                    print('Failed to find a wave function which fulfills the '
+                          'aufbau principle. Maybe')
+                    print('you can try another initial guess. Now return with '
+                          'non-aufbau wave function.')
+                    print()
+                    break
+                old_e = mf.e_tot
         else:
             break
     else:
         raise OSError('PySCF SOSCF failed after 10 attempts.')
-    mf.max_cycle = old_cyc
+    mf.max_cycle = old_cyc # restore max_cycle
     return mf
 
 
+# This function works like `stable=opt` for RHF/UHF in the Gaussian software
+# package. Here it also works for ROHF.
+#TODO: supports GHF
 def hf_stable_opt_internal(mf):
-    # in case that the input object `mf` is unconverged, let's check it first
-    if not mf.converged:
-        mf = loop_soscf(mf)
+    # no matter that mf.converged is True/False, use loop_soscf
+    mf = loop_soscf(mf)
 
     rhf = isinstance(mf, scf.rhf.RHF) or isinstance(mf, scf.rohf.ROHF)
     uhf = isinstance(mf, scf.uhf.UHF)
@@ -145,7 +180,7 @@ def hf_stable_opt_internal(mf):
         elif uhf:
             mo, stable = uhf_internal(mf, verbose=5)
         else:
-            raise OSError('Only RHF/ROHF/UHF are supported currently.')
+            raise OSError('HF type unrecognized. Only RHF/ROHF/UHF supported currently.')
 
         if (stable):
             break
@@ -154,7 +189,7 @@ def hf_stable_opt_internal(mf):
             mf.mo_coeff = mo
             mf = loop_soscf(mf)
     if not stable:
-        raise OSError('PySCF R(O)HF stable=opt failed after 10 attempts.')
+        raise OSError('PySCF HF stable=opt failed after 10 attempts.')
     return mf
 
 # alias

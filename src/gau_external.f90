@@ -3,21 +3,24 @@
 program gau_external
  use util_wrapper, only: gbw2mkl, mkl2fch_wrap
  implicit none
- integer :: i, k, fid, natom, SYSTEM
+ integer :: i, k, fid, natom
  real(kind=8) :: e
  real(kind=8), allocatable :: grad(:)
+ character(len=31), parameter :: error_warn = 'ERROR in program gau_external: '
  character(len=240) :: gjfname, inpname, hfile, bakfile, numfile, gbwname, &
   mklname, fchname, new_fch, gradname, orca_path
  character(len=720) :: EIn, EOu
+ character(len=986) :: longbuf
  logical :: alive, update_coor
 
  i = iargc()
  if(i < 3) then
-  write(6,'(/,A)') ' ERROR in program gau_external: wrong command line arguments!'
+  write(6,'(/,1X,A)') error_warn//'wrong command line arguments!'
   write(6,'(A,/)') ' Example: gau_external R Gau-17156.EIn Gau-17156.EOu'
   stop
  end if
 
+ EIn = ' '; EOu = ' '
  call getarg(2, EIn)
  call getarg(3, EOu)
 
@@ -45,12 +48,8 @@ program gau_external
   call delete_file(hfile) ! supposed not exist in the next cycle
  else
   update_coor = .true.
-  i = SYSTEM('replace_xyz_in_inp '//TRIM(EIn)//' '//TRIM(inpname)//' -orca')
-  if(i /= 0) then
-   write(6,'(/,A)') 'ERROR in program gau_external: failed to call utility repl&
-                    &ace_xyz_in_inp.'
-   stop
-  end if
+  longbuf = 'replace_xyz_in_inp '//TRIM(EIn)//' '//TRIM(inpname)//' -orca'
+  call run_command(TRIM(longbuf), .false., .false.)
  end if
 
  call get_exe_path('orca', orca_path)
@@ -85,12 +84,13 @@ subroutine get_gjfname_from_EIn(EIn, gjfname)
  i = INDEX(EIn(1:k), 'Gau-', back=.true.)
  read(EIn(i+4:k-4),*) pid
  call get_first_command_from_pid(pid, longbuf)
+
  k = INDEX(longbuf, '.inp', back=.true.)
  if(k == 0) then
-  write(6,'(/,A)') "ERROR in subroutine get_gjfname_from_EIn: no '.inp' keyword&
-                   & found in Gaussian"
-  write(6,'(A)') 'l402 command. longbuf:'
-  write(6,'(A)') TRIM(longbuf)
+  write(6,'(/,A)') 'ERROR in subroutine get_gjfname_from_EIn: `.inp` key not&
+                   & found in'
+  write(6,'(A)') 'Gaussian l402 command. longbuf='
+  write(6,'(A)') '`'//TRIM(longbuf)//'`'
   stop
  end if
 

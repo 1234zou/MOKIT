@@ -13,8 +13,8 @@ end module phys_cons
 
 module mokit_version_info
  implicit none
- character(len=9), parameter :: version = '1.2.9rc5 '
- character(len=11), parameter :: date = '2026-Nov-12'
+ character(len=9), parameter :: version = '1.2.9rc6 '
+ character(len=11), parameter :: date = '2026-Dec-21'
 end module mokit_version_info
 
 ! transform a string into upper case
@@ -1386,8 +1386,8 @@ subroutine find_specified_suffix(fname, suffix, i)
 
  i = INDEX(TRIM(fname), suffix, back=.true.)
  if(i == 0) then
-  write(6,'(/,A)') "ERROR in subroutine find_specified_suffix: suffix '"//&
-                   suffix//"' not found"
+  write(6,'(/,A)') 'ERROR in subroutine find_specified_suffix: suffix `'//&
+                   suffix//'` not found'
   write(6,'(A)') 'in filename '//TRIM(fname)
   stop
  end if

@@ -473,7 +473,7 @@ subroutine fch_u2r_wrap(fchname, new_fch)
  end if
 end subroutine fch_u2r_wrap
 
-subroutine fch2dal_wrap(fchname, dalname, prt)
+subroutine fch2dal_wrap(fchname, prt, dalname)
  implicit none
  integer :: i, RENAME
  character(len=240) :: molname, dalname1, molname1
@@ -499,7 +499,7 @@ subroutine fch2dal_wrap(fchname, dalname, prt)
 end subroutine fch2dal_wrap
 
 ! wrapper of utility fch2qchem
-subroutine fch2qchem_wrap(fchname, job_type, npair, inpname)
+subroutine fch2qchem_wrap(fchname, job_type, npair, prt, inpname)
  implicit none
  integer :: i, RENAME
  integer, intent(in) :: job_type, npair
@@ -509,6 +509,7 @@ subroutine fch2qchem_wrap(fchname, job_type, npair, inpname)
  character(len=240), intent(in), optional :: inpname
  character(len=260) :: buf
  character(len=480) :: scr_dir, scr_dir0
+ logical, intent(in) :: prt
 
  buf = 'fch2qchem '//TRIM(fchname)
  if(npair > 0) then
@@ -530,17 +531,33 @@ subroutine fch2qchem_wrap(fchname, job_type, npair, inpname)
   buf = TRIM(buf)//' -sf'
  case(5) ! SA-SF-DFT
   buf = TRIM(buf)//' -sasf'
- case(6) ! ADC(2)
+ case(6) ! MRSF-TDA
+  buf = TRIM(buf)//' -mrsf'
+ case(7) ! ADC(2)
   buf = TRIM(buf)//' -adc2'
- case(7) ! SOS-ADC(2)
+ case(8) ! IP-ADC(2)
+  buf = TRIM(buf)//' -ipadc2'
+ case(9) ! EA-ADC(2)
+  buf = TRIM(buf)//' -eaadc2'
+ case(10) ! ADC(2)-x
+  buf = TRIM(buf)//' -adc2x'
+ case(11) ! SOS-ADC(2)
   buf = TRIM(buf)//' -sosadc2'
+ case(12) ! SOS-ADC(2)-x
+  buf = TRIM(buf)//' -sosadc2x'
+ case(13) ! ADC(3)
+  buf = TRIM(buf)//' -adc3'
+ case(14) ! IP-ADC(3)
+  buf = TRIM(buf)//' -ipadc3'
+ case(15) ! EA-ADC(3)
+  buf = TRIM(buf)//' -eaadc3'
  case default
-  write(6,'(/,A)') error_warn//'job_type is out of range!'
-  write(6,'(A,I0)') 'Only 0~7 are allowed. But got job_type=', job_type
+  write(6,'(/,A,I0)') error_warn//'invalid job_type=', job_type
+  write(6,'(A)') 'Only 0~15 are allowed.'
   stop
  end select
 
- call run_command(TRIM(buf), .true., .false.)
+ call run_command(TRIM(buf), .true., prt)
 
  if(PRESENT(inpname)) then
   dirname = ' '

@@ -442,7 +442,7 @@ subroutine do_cas(scf)
  case('dalton')
   inpname = TRIM(proname)//'.dal'
   outname = TRIM(proname)//'.out'
-  call fch2dal_wrap(fchname, inpname, .true.)
+  call fch2dal_wrap(fchname, .true., inpname)
   call prt_cas_dalton_inp(inpname, scf, cas_force)
   if(bgchg) call add_bgcharge2inp_wrap(chgname, inpname)
   call submit_dalton_job(proname, mem, nproc, dalton_mpi, .false., .false., &
@@ -1341,7 +1341,7 @@ subroutine prt_cas_dalton_prop_inp(fchname, scf, icss, polar, iroot, nfile)
   dalname = fchname(1:i-1)//'_NMR.dal'
   dalname1 = fchname(1:i-1)//'_NMR.t'
  end if
- call fch2dal_wrap(fchname, dalname, .true.)
+ call fch2dal_wrap(fchname, .true., dalname)
 
  open(newunit=fid1,file=TRIM(dalname1),status='replace')
  write(fid1,'(A)') '**DALTON INPUT'

@@ -935,3 +935,37 @@ subroutine read_lat_vec_from_file(fname, lat_vec)
  end select
 end subroutine read_lat_vec_from_file
 
+! read and find the order of a11, a22, a33 from a file
+subroutine read_abc_order_from_file(fname, order)
+ implicit none
+ integer, intent(out) :: order(3)
+!f2py intent(out) :: order
+ real(kind=8) :: lat_vec(3,3)
+ character(len=240), intent(in) :: fname
+!f2py intent(in) :: fname
+
+ call read_lat_vec_from_file(fname, lat_vec)
+
+ if(lat_vec(1,1) > lat_vec(2,2)) then
+  if(lat_vec(2,2) > lat_vec(3,3)) then
+   order = [3,2,1]
+  else ! lat_vec(2,2) <= lat_vec(3,3)
+   if(lat_vec(1,1) > lat_vec(3,3)) then
+    order = [2,3,1]
+   else ! lat_vec(2,2) < lat_vec(1,1) <= lat_vec(3,3)
+    order = [2,1,3]
+   end if
+  end if
+ else ! lat_vec(1,1) <= lat_vec(2,2)
+  if(lat_vec(2,2) > lat_vec(3,3)) then
+   if(lat_vec(1,1) > lat_vec(3,3)) then
+    order = [3,1,2]
+   else ! lat_vec(1,1) <= lat_vec(3,3)
+    order = [1,3,2]
+   end if
+  else ! lat_vec(1,1) <= lat_vec(2,2) <= lat_vec(3,3)
+   order = [1,2,3]
+  end if
+ end if
+end subroutine read_abc_order_from_file
+

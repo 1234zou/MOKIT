@@ -44,6 +44,8 @@ module sr_keyword
  logical :: qcisd_t = .false.
  logical :: cis = .false.
  logical :: eom = .false.
+ logical :: adc_extended = .false.
+ ! adc_n=2 and adc_extended=.True. means ADC(2)-x
  logical :: ip = .false.  ! combined with ADC or EOM
  logical :: ea = .false.  ! combined with ADC or EOM
  logical :: sos = .false. ! scaled opposite-spin
@@ -58,7 +60,7 @@ contains
 
 subroutine read_sr_program_path()
  use mokit_version_info, only: version, date
- use mr_keyword, only: mokit_root, gau_path, molpro_path, mrcc_path
+ use mr_keyword, only: mokit_root, gau_path, molpro_path, mrcc_path, pyscf_path
  implicit none
  integer :: i
  integer(kind=4) :: hostnm
@@ -82,6 +84,7 @@ subroutine read_sr_program_path()
  mokit_root = get_mokit_root()
  write(6,'(A)') 'MOKIT_ROOT  = '//TRIM(mokit_root)
 
+ call get_pyscf_path(pyscf_path)
  call get_gau_path(gau_path)
  call get_exe_path('pymolcas', molcas_path)
  call check_molcas_is_omp(molcas_omp)
@@ -102,6 +105,7 @@ subroutine read_sr_program_path()
  write(6,'(A)') 'mrcc_path   = '//TRIM(mrcc_path)
  write(6,'(A)') 'orca_path   = '//TRIM(orca_path)
  write(6,'(A)') 'psi4_path   = '//TRIM(psi4_path)
+ write(6,'(A)') 'pyscf_path  = '//TRIM(pyscf_path)
 end subroutine read_sr_program_path
 
 ! Parse keywords of single reference calculations
@@ -147,9 +151,9 @@ subroutine parse_sr_keyword()
        'oo-mp2','qcisd','qcisd(t)','ccd','ccsd','ccsd(t)','ccsd(t)-f12', &
        'ccsd(t)-f12a','ccsd(t)-f12b','ccsdt','ccsdt(q)','ccsdtq','dlpno-ccsd',&
        'dlpno-ccsd(t)','dlpno-ccsd(t0)','dlpno-ccsd(t1)','adc(2)','ip-adc(2)',&
-       'ea-adc(2)','adc(3)','ip-adc(3)','ea-adc(3)','sos-adc(2)','scs-adc(2)',&
-       'cc2','cc3','eomccsd','eom-ccsd','eom-ip-ccsd','ip-eom-ccsd', &
-       'eom-ea-ccsd','ea-eom-ccsd')
+       'ea-adc(2)','adc(2)-x','adc(3)','ip-adc(3)','ea-adc(3)','sos-adc(2)', &
+       'scs-adc(2)','sos-adc(2)-x','cc2','cc3','eomccsd','eom-ccsd', &
+       'eom-ip-ccsd','ip-eom-ccsd','eom-ea-ccsd','ea-eom-ccsd')
   case default
    write(6,'(/,A)') error_warn//'unsupported method '//TRIM(method)
    close(fid)
@@ -196,16 +200,20 @@ subroutine parse_sr_keyword()
  case('qcisd(t)') ! QCISD(T)
   qcisd_t = .true.
  case('adc2','adc3')
-  write(6,'(/,A)') error_warn//'please write ADC(2)/ADC(3).'
+  write(6,'(/,A)') error_warn//'please write ADC(2) or ADC(3).'
   stop
  case('adc(2)')
   adc_n = 2
+ case('adc(2)-x')
+  adc_n = 2; adc_extended = .true.
  case('ip-adc(2)')
   adc_n = 2; ip = .true.
  case('ea-adc(2)')
   adc_n = 2; ea = .true.
  case('sos-adc(2)')
   adc_n = 2; sos = .true.
+ case('sos-adc(2)-x')
+  adc_n = 2; sos = .true.; adc_extended = .true.
  case('scs-adc(2)')
   adc_n = 2; scs = .true.
  case('adc(3)')
@@ -387,11 +395,12 @@ subroutine parse_sr_keyword()
   case('relaxed_dm')
    write(6,'(/,A)') error_warn//'`Relaxed_DM` is deprecated. Please use `Relaxe&
                    &dDM`'
+   stop
   case('relaxeddm')
    relaxed_dm = .true.
   case default
-   write(6,'(/,A)') error_warn//"keyword '"//longbuf(1:j-1)//&
-                    "' not recognized in {}."
+   write(6,'(/,A)') error_warn//'keyword `'//longbuf(1:j-1)//&
+                    '` not recognized in {}.'
    stop
   end select
 
@@ -413,6 +422,21 @@ subroutine check_sr_kywd_compatible()
  implicit none
  character(len=46), parameter :: error_warn = 'ERROR in subroutine check_sr_kyw&
                                               &d_compatible: '
+
+ select case(TRIM(hf_prog))
+ case('auto')
+  call find_hf_prog(hf_prog) ! automatically determine HF_prog
+ case('pyscf')
+  if(DKH2) then
+   write(6,'(/,A)') 'Warning: DKH2 not supported in PySCF so far. HF in PySCF w&
+                    &ill use X2C Hamil-'
+   write(6,'(A)') 'tonian instead. MOs obtained by these two Hamiltonians are u&
+                  &sually very similar'
+   write(6,'(A)') 'for first four period elements. If you have to use DKH2 duri&
+                  &ng HF calculations,'
+   write(6,'(A)') 'you can specify HF_prog=Gaussian/ORCA/PSI4.'
+  end if
+ end select
 
  cc_enabled = (ccd .or. ccsd .or. ccsd_t .or. ccsdt .or. ccsdt_q .or. ccsdtq &
                .or. qcisd .or. qcisd_t)
@@ -642,10 +666,25 @@ subroutine check_sr_kywd_compatible()
  end if
 
  if(adc_n > 0) then
-  if((.not.mo_rhf) .and. LEN_TRIM(hf_fch)>0 .and. TRIM(adc_prog)=='orca') then
-   write(6,'(/,A)') error_warn//'UHF-based ADC is not yet implemented in ORCA.'
-   stop
-  end if
+  select case(TRIM(adc_prog))
+  case('orca')
+   if((.not.mo_rhf) .and. LEN_TRIM(hf_fch)>0) then
+    write(6,'(/,A)') error_warn//'UHF-based ADC is not yet implemented'
+    write(6,'(A)') 'in ORCA.'
+    stop
+   end if
+   if(.not. RI) then
+    write(6,'(/,A)') error_warn//'RI is required in ORCA ADC'
+    write(6,'(A)') 'calculations. But now it is turned off.'
+    stop
+   end if
+  case('pyscf')
+   if(sos .or. scs) then
+    write(6,'(/,A)') error_warn//'SOS-/SCS-ADC(2) are not supported'
+    write(6,'(A)') 'in PySCF.'
+    stop
+   end if
+  end select
  end if
 
  if(ip .or. ea) then
@@ -711,7 +750,7 @@ program main
  i = iargc()
  if(i /= 1) then
   write(6,'(/,1X,A)') error_warn//'wrong command line arguments!'
-  write(6,'(A)')   " Example: autosr h2o.gjf >& h2o.out &"
+  write(6,'(A)')   " Example: autosr h2o.gjf >h2o.out 2>&1 &"
   write(6,'(A,/)') ' See help: autosr -h'
   stop
  end if
@@ -865,8 +904,8 @@ subroutine do_mp2()
  if(gen_no .and. (.not.mo_rhf) .and. (.not.relaxed_dm) .and. TRIM(MP2_prog)=='psi4') then
   write(6,'(/,A)') error_warn//'UMP2 unrelaxed density is not supported in PSI4'
   write(6,'(A)') 'currently. You can either calculate the relaxed density, or c&
-                 &hange another MP2_prog.'
-  write(6,'(A)') 'For example, MP2_prog=ORCA.'
+                 &hange another MP2_prog,'
+  write(6,'(A)') 'e.g. MP2_prog=ORCA'
   stop
  end if
 
@@ -976,7 +1015,7 @@ subroutine do_mp2()
   inpname = hf_fch(1:i-1)//'_MP2.in'
   old_inp = hf_fch(1:i-1)//'_MP2.0.FChk'
   gradname = hf_fch(1:i-1)//'_MP2.131.0'
-  call fch2qchem_wrap(hf_fch, 0, 0, inpname)
+  call fch2qchem_wrap(hf_fch, 0, 0, .true., inpname)
   call prt_posthf_qchem_inp(inpname)
   if(bgchg) call add_bgcharge2inp_wrap(chgname, inpname)
   call submit_qchem_job(inpname, nproc)
@@ -1005,7 +1044,7 @@ subroutine do_mp2()
  case('dalton')
   inpname = hf_fch(1:i-1)//'_MP2.dal'
   molname = hf_fch(1:i-1)//'_MP2.mol'
-  call fch2dal_wrap(hf_fch, inpname, .true.)
+  call fch2dal_wrap(hf_fch, .true., inpname)
   call prt_posthf_dalton_inp(inpname)
   if(bgchg) call add_bgcharge2inp_wrap(chgname, molname)
   call submit_dalton_job(proname,mem,nproc,dalton_mpi,.false.,.false.,.false.)
@@ -1212,6 +1251,7 @@ subroutine do_cc()
    call update_density_using_no_and_on(no_fch)
   end if
  case('psi4')
+  call check_exe_exist(psi4_path)
   inpname = hf_fch(1:i-1)//'_CC.inp'
   old_inp = hf_fch(1:i-1)//'_CC.log'
   call fch2psi_wrap(hf_fch, inpname)
@@ -1231,7 +1271,7 @@ subroutine do_cc()
   inpname = hf_fch(1:i-1)//'_CC.in'
   old_inp = hf_fch(1:i-1)//'_CC.0.FChk'
   gradname = hf_fch(1:i-1)//'_CC.131.0'
-  call fch2qchem_wrap(hf_fch, 0, 0, inpname)
+  call fch2qchem_wrap(hf_fch, 0, 0, .true., inpname)
   call prt_posthf_qchem_inp(inpname)
   if(bgchg) call add_bgcharge2inp_wrap(chgname, inpname)
   call submit_qchem_job(inpname, nproc)
@@ -1263,7 +1303,7 @@ subroutine do_cc()
  case('dalton')
   inpname = hf_fch(1:i-1)//'_CC.dal'
   molname = hf_fch(1:i-1)//'_CC.mol'
-  call fch2dal_wrap(hf_fch, inpname, .true.)
+  call fch2dal_wrap(hf_fch, .true., inpname)
   call prt_posthf_dalton_inp(inpname)
   if(bgchg) call add_bgcharge2inp_wrap(chgname, molname)
   call submit_dalton_job(proname,mem,nproc,dalton_mpi,.false.,.false.,.false.)
@@ -1334,9 +1374,9 @@ end subroutine do_cc
 
 ! call various programs to perform IP-/EE-/EA- ADC(2)/(3)
 subroutine do_adc()
- use sr_keyword, only: mem, nproc, hf_fch, bgchg, chgname, adc_n, ip, ea, sos, &
-  scs, xmult, given_xmult, nstate, adc_prog, orca_path, psi4_path, chem_core, &
-  ecp_core, customized_core, core_wish, ex_elec_e
+ use sr_keyword, only: mem, nproc, hf_fch, bgchg, chgname, adc_n, adc_extended,&
+  ip, ea, sos, scs, xmult, given_xmult, nstate, adc_prog, orca_path, psi4_path,&
+  chem_core, ecp_core, customized_core, core_wish, ex_elec_e
  use mol, only: mult, ci_ssquare, fosc
  use util_wrapper, only: bas_fch2py_wrap, add_bgcharge2inp_wrap, fch2mkl_wrap, &
   mkl2gbw, fch2psi_wrap, fch2mrcc_wrap, fch2qchem_wrap, fch2tm_wrap
@@ -1346,6 +1386,7 @@ subroutine do_adc()
  real(kind=8), allocatable :: e_ev(:)
  real(kind=8), external :: mult2ssquare
  character(len=24) :: data_string = ' '
+ character(len=28), parameter :: error_warn = 'ERROR in subroutine do_adc: '
  character(len=240) :: inpname, outname, mklname
  logical :: ee, x_triplet
 
@@ -1361,8 +1402,9 @@ subroutine do_adc()
  if(given_xmult .and. xmult==3) x_triplet = .true.
 
  write(6,'(A,I0,A)') 'ADC(',adc_n,') using program '//TRIM(adc_prog)
- write(6,'(6(A,L1),A,I0)') 'EE=',ee,', IP=',ip,', EA=',ea,', SOS=',sos,&
-              ', SCS=',scs,', Given_Xmult=',given_xmult,', Xmult=',xmult
+ write(6,'(7(A,L1),A,I0)') 'EE=',ee,', IP=',ip,', EA=',ea,', SOS=',sos,&
+  ', SCS=',scs,', -x=',adc_extended,', Given_Xmult=',given_xmult, &
+  ', Xmult=',xmult
  call prt_fc_info(chem_core, ecp_core, customized_core, core_wish)
 
  if(nstate == 0) nstate = 3
@@ -1381,9 +1423,10 @@ subroutine do_adc()
   if(bgchg) call add_bgcharge2inp_wrap(chgname, inpname)
   call prt_pyscf_adc_inp(inpname)
   call submit_pyscf_job(inpname, .true.)
-  !TODO: calculate UADC(2) <S^2>, i.e. ci_ssquare(0)
-  call read_adc_e_from_pyscf_out(outname, nstate, ex_elec_e, ci_ssquare(1:nstate),&
-                                 fosc)
+  call read_adc_e_from_pyscf_out(outname, (ip .or. ea), nstate, ex_elec_e, &
+                                 ci_ssquare(1:nstate), fosc)
+  if(ip .or. ea) ci_ssquare(1:nstate) = 0.75d0
+  if(given_xmult) ci_ssquare(1:nstate) = mult2ssquare(xmult)
  case('orca') ! IP-/EE-/EA-ADC
   inpname = hf_fch(1:i-1)//'_ADC.inp'
   mklname = hf_fch(1:i-1)//'_ADC.mkl'
@@ -1397,6 +1440,7 @@ subroutine do_adc()
   call submit_orca_job(orca_path, inpname, .true., .false., .false.)
   call read_adc_e_from_orca_out(outname, (ip .or. ea), nstate, ex_elec_e, fosc)
  case('psi4')
+  call check_exe_exist(psi4_path)
   ! fewer CPU cores with larger memory is good for ADC(3)
   inpname = hf_fch(1:i-1)//'_ADC.inp'
   outname = hf_fch(1:i-1)//'_ADC.out'
@@ -1419,22 +1463,56 @@ subroutine do_adc()
   call modify_mem_ncore_nstate_in_tm_inp(mem, nproc, chem_core, nstate, x_triplet)
   call submit_tm_job(outname, nproc, .false., .true., .true.)
   call read_adc_e_from_tm_out(outname, nstate, ex_elec_e, fosc)
- case('qchem') ! ADC(2), SOS-ADC(2)
+ case('qchem') ! ADC(2), ADC(2)-x, SOS-ADC(2), SOS-ADC(2)-x, ADC(3)
   inpname = hf_fch(1:i-1)//'_ADC.in'
   outname = hf_fch(1:i-1)//'_ADC.out'
-  call fch2qchem_wrap(hf_fch, job_type+5, 0, inpname)
+  select case(adc_n)
+  case(2) ! ADC(2) variants
+   if(sos) then
+    if(adc_extended) then ! SOS-ADC(2)-x
+     call fch2qchem_wrap(hf_fch, 12, 0, .true., inpname)
+    else                  ! SOS-ADC(2)
+     call fch2qchem_wrap(hf_fch, 11, 0, .true., inpname)
+    end if
+   else ! not SOS-
+    if(adc_extended) then ! ADC(2)-x
+     call fch2qchem_wrap(hf_fch, 10, 0, .true., inpname)
+    else
+     if(ip) then      ! IP-ADC(2)
+      call fch2qchem_wrap(hf_fch, 8, 0, .true., inpname)
+     else if(ea) then ! EA-ADC(2)
+      call fch2qchem_wrap(hf_fch, 9, 0, .true., inpname)
+     else
+      call fch2qchem_wrap(hf_fch, 7, 0, .true., inpname)
+     end if
+    end if
+   end if
+  case(3) ! ADC(3)
+   if(ip) then      ! IP-ADC(3)
+    call fch2qchem_wrap(hf_fch, 14, 0, .true., inpname)
+   else if(ea) then ! EA-ADC(3)
+    call fch2qchem_wrap(hf_fch, 15, 0, .true., inpname)
+   else             ! EE-ADC(3)
+    call fch2qchem_wrap(hf_fch, 13, 0, .true., inpname)
+   end if
+  case default
+   write(6,'(/,A,I0)') error_warn//'invalid adc_n=', adc_n
+   write(6,'(A)') 'inpname='//TRIM(inpname)
+   stop
+  end select
   call modify_mem_ncore_nstate_in_qchem_inp(inpname, mem, chem_core, nstate, &
-                                            x_triplet)
+                                            ip, ea, x_triplet)
   call submit_qchem_job(inpname, nproc)
-  call read_adc_e_from_qchem_out(outname, nstate, ex_elec_e, fosc)
+  call read_adc_e_from_qchem_out(outname, adc_n, nstate, ex_elec_e, fosc)
  case default
-  write(6,'(/,A)') 'ERROR in subroutine do_adc: unsupported ADC_prog='//&
-                   TRIM(adc_prog)
+  write(6,'(/,A)') error_warn//'unsupported ADC_prog='//TRIM(adc_prog)
   stop
  end select
 
  allocate(e_ev(nstate), source=0d0)
- forall(i = 1:nstate) e_ev(i) = (ex_elec_e(i) - ex_elec_e(0))*au2ev
+ do i = 1, nstate, 1
+  e_ev(i) = (ex_elec_e(i) - ex_elec_e(0))*au2ev
+ end do ! for i
  if(ip .or. ea) then
   if(ip) then
    write(6,'(A)') '(0: ground state ADC, 1: -1e state, >=2: excited states of -&
@@ -1452,7 +1530,7 @@ subroutine do_adc()
                                            ' a.u. <S**2> =', ci_ssquare(i), e_ev(i)
   end do ! for i
  else
-  write(6,'(A)') '(0 for ground state)                                  E_ex/eV &
+  write(6,'(A)') '(0 for the ground state)                              E_ex/eV &
                  &  fosc'
   write(6,'(A,I3,A,F16.8,A,F6.3)') 'State ',0,', E =',ex_elec_e(0),' a.u. <S**2>&
                                    & =',ci_ssquare(0)
@@ -1534,6 +1612,7 @@ subroutine do_eomcc()
                                   ci_ssquare, fosc)
  !case('molpro')
  case('psi4')
+  call check_exe_exist(psi4_path)
   inpname = hf_fch(1:i-1)//'_EOMCC.inp'
   outname = hf_fch(1:i-1)//'_EOMCC.out'
   call fch2psi_wrap(hf_fch, inpname)
@@ -1544,7 +1623,7 @@ subroutine do_eomcc()
  case('qchem')
   inpname = hf_fch(1:i-1)//'_EOMCC.in'
   outname = hf_fch(1:i-1)//'_EOMCC.out'
-  call fch2qchem_wrap(hf_fch, 0, 0, inpname)
+  call fch2qchem_wrap(hf_fch, 0, 0, .true., inpname)
   if(bgchg) call add_bgcharge2inp_wrap(chgname, inpname)
   call prt_posthf_qchem_inp(inpname)
   stop
@@ -1572,7 +1651,7 @@ subroutine do_eomcc()
                                            ' a.u. <S**2> =', ci_ssquare(i), e_ev(i)
   end do ! for i
  else
-  write(6,'(A)') '(0 for ground state)                                  E_ex/eV &
+  write(6,'(A)') '(0 for the ground state)                              E_ex/eV &
                  &  fosc'
   write(6,'(A,I3,A,F16.8,A,F6.3)') 'State ',0,', E =',ex_elec_e(0),' a.u. <S**2>&
                                    & =',ci_ssquare(0)
@@ -2379,8 +2458,8 @@ end subroutine prt_pyscf_cc_inp
 
 subroutine prt_posthf_psi4_inp(inpname, excited)
  use sr_keyword, only: mem, dlpno, mp2, ccd, ccsd, iterative_pt, ccsd_t, &
-  cc_enabled, adc_n, chem_core, RI, RIJK_bas, RIC_bas, gen_no, relaxed_dm, &
-  force, no_fch, nstate, given_xmult, xmult
+  cc_enabled, adc_n, adc_extended, chem_core, RI, RIJK_bas, RIC_bas, gen_no, &
+  relaxed_dm, force, no_fch, nstate, given_xmult, xmult
  implicit none
  integer :: i, fid, fid1, RENAME
  character(len=10) :: psi4_ver
@@ -2475,7 +2554,11 @@ subroutine prt_posthf_psi4_inp(inpname, excited)
 
  if(excited) then ! excited state
   if(adc_n == 2) then
-   write(fid1,'(A)',advance='no') "adc(2)'"
+   if(adc_extended) then
+    write(fid1,'(A)',advance='no') "adc(2)-x'"
+   else
+    write(fid1,'(A)',advance='no') "adc(2)'"
+   end if
   else if(adc_n == 3) then
    write(fid1,'(A)',advance='no') "adc(3)'"
   else
@@ -2931,16 +3014,36 @@ end subroutine prt_mrcc_posthf_inp
 
 ! Print PySCF ADC input. Note: EE-ADC is supported since PySCF 2.10.0
 subroutine prt_pyscf_adc_inp(pyname)
- use sr_keyword, only: mem, nproc, mo_rhf, RI, RIJK_bas, adc_n, ip, ea, nstate,&
-  chem_core, force
+ use sr_keyword, only: mem, nproc, mo_rhf, RI, RIJK_bas, adc_n, adc_extended, &
+  ip, ea, nstate, chem_core, gen_no, relaxed_dm, force
  implicit none
- integer :: i, fid, fid1, RENAME
+ integer :: i, k, fid, fid1, RENAME
  character(len=21) :: RIJK_bas1
+ character(len=39), parameter :: error_warn = 'ERROR in subroutine prt_pyscf_ad&
+                                              &c_inp: '
  character(len=240), intent(in) :: pyname
  character(len=240) :: buf, pyname1
+ character(len=240), allocatable :: no_fch(:)
 
- call find_specified_suffix(pyname, '.py', i)
- pyname1 = pyname(1:i-1)//'.t'
+ if(nstate < 1) then
+  write(6,'(/,A)') error_warn//'invalid nstate=', nstate
+  write(6,'(A)') 'pyname='//TRIM(pyname)
+  stop
+ end if
+ if(relaxed_dm) then
+  write(6,'(/,A)') error_warn//'relaxed density matrix is not supported'
+  write(6,'(A)') 'by PySCF currently.'
+  stop
+ end if
+
+ allocate(no_fch(0:nstate))
+ call find_specified_suffix(pyname, '.py', k)
+ pyname1 = pyname(1:k-1)//'.t'
+ no_fch(0) = pyname(1:k-1)//'_NO_0.fch'
+ do i = 1, nstate, 1
+  write(no_fch(i),'(A,I0,A)') pyname(1:k-1)//'_NO_',i,'.fch'
+ end do ! for i
+
  open(newunit=fid,file=TRIM(pyname),status='old',position='rewind')
  open(newunit=fid1,file=TRIM(pyname1),status='replace')
 
@@ -2948,12 +3051,19 @@ subroutine prt_pyscf_adc_inp(pyname)
  if(buf(1:21) == 'from pyscf import gto') then
   write(fid1,'(A)') 'from pyscf import gto, scf, adc, lib'
  else
-  write(6,'(/,A)') 'ERROR in subroutine prt_pyscf_adc_inp: format cannot be rec&
-                   &ognized in file'
-  write(6,'(A)') TRIM(pyname)
+  write(6,'(/,A)') error_warn//'format cannot be recognized in'
+  write(6,'(A)') 'file '//TRIM(pyname)
   close(fid)
   close(fid1,status='delete')
   stop
+ end if
+
+ if(gen_no) then
+  write(fid1,'(A)') 'from shutil import copyfile'
+  write(fid1,'(A)') 'import numpy as np'
+  write(fid1,'(A)') 'from mokit.lib.py2fch import write_pyscf_dm_into_fch'
+  write(fid1,'(A)') 'from mokit.lib.lo import gen_no_using_dm_in_fch'
+  if(.not. mo_rhf) write(fid1,'(A)') 'import os'
  end if
 
  do while(.true.)
@@ -3009,16 +3119,43 @@ subroutine prt_pyscf_adc_inp(pyname)
                               chem_core,'])'
  end if
  write(fid1,'(A)') 'mc.verbose = 5'
- if(adc_n == 3) write(fid1,'(A)') "mc.method = 'adc(3)'"
+ if(adc_n==2 .and. adc_extended) then
+  write(fid1,'(A)') 'mc.method = "adc(2)-x"'
+ end if
+ if(adc_n == 3) write(fid1,'(A)') 'mc.method = "adc(3)"'
  if(ip) then
-  write(fid1,'(A)') "mc.method_type = 'ip'"
+  write(fid1,'(A)') 'mc.method_type = "ip"'
  else if(ea) then
-  write(fid1,'(A)') "mc.method_type = 'ea'"
+  write(fid1,'(A)') 'mc.method_type = "ea"'
  else
-  write(fid1,'(A)') "mc.method_type = 'ee'"
+  write(fid1,'(A)') 'mc.method_type = "ee"'
   if(.not. mo_rhf) write(fid1,'(A)') 'mc.compute_spin_square = True'
  end if
- write(fid1,'(A,I0,A)') 'mc.kernel(nroots=',nstate,')'
+ write(fid1,'(A,I0)') 'nroots = ', nstate
+ write(fid1,'(A)') 'mc.kernel(nroots=nroots)'
+
+ if(gen_no) then
+  if(mo_rhf) then
+   write(fid1,'(/,A)') 'dm1 = np.zeros((nroots+1, nbf, nbf))'
+   write(fid1,'(A)') 'dm1[0] = mc.make_ref_rdm1(ao_repr=True)'
+   write(fid1,'(A)') 'dm1[1:] = mc.make_rdm1(ao_repr=True)'
+  else
+   write(fid1,'(/,A)') 'dm1 = np.zeros((2, nroots+1, nbf, nbf))'
+   write(fid1,'(A)') 'dm1[:,0,:,:] = mc.make_ref_rdm1(ao_repr=True)'
+   write(fid1,'(A)') 'dm1[:,1:,:,:] = mc.make_rdm1(ao_repr=True)'
+  end if
+  write(fid1,'(A)') 'for i in range(nroots+1):'
+  write(fid1,'(4X,A)') 'no_fch = "'//pyname(1:k-1)//'_NO_" + str(i) + ".fch"'
+  write(fid1,'(4X,A)') 'copyfile(hf_fch, no_fch)'
+  if(mo_rhf) then
+   write(fid1,'(4X,A)') 'write_pyscf_dm_into_fch(no_fch, 1, nbf, dm1[i], True)'
+  else
+   write(fid1,'(4X,A)') 'dm = dm1[0][i] + dm1[1][i]'
+   write(fid1,'(4X,A)') "os.system('fch_u2r '+no_fch+' '+no_fch)"
+   write(fid1,'(4X,A)') 'write_pyscf_dm_into_fch(no_fch, 1, nbf, dm, True)'
+  end if
+  write(fid1,'(4X,A)') 'gen_no_using_dm_in_fch(no_fch, 1)'
+ end if
 
  close(fid1)
  i = RENAME(TRIM(pyname1), TRIM(pyname))
@@ -4257,14 +4394,24 @@ end subroutine modify_mem_ncore_nstate_in_tm_inp
 
 ! modify memory, ncore, and nstate in a specified Q-Chem input file (.in)
 ! Note: `mem` must be provided in unit GB.
-subroutine modify_mem_ncore_nstate_in_qchem_inp(inpname, mem, ncore, nstate, x_triplet)
+subroutine modify_mem_ncore_nstate_in_qchem_inp(inpname, mem, ncore, nstate, &
+                                                ip, ea, x_triplet)
  implicit none
  integer :: i, fid, fid1, RENAME
  integer, intent(in) :: mem, nstate, ncore
+ character(len=9) :: state_key
+ character(len=9),parameter::state_str(3)=['ee_states','ip_states','ea_states']
  character(len=240) :: buf, inpname1
  character(len=240), intent(in) :: inpname
- logical, intent(in) :: x_triplet
+ logical, intent(in) :: ip, ea, x_triplet
 
+ if(ip) then
+  state_key = state_str(2)
+ else if(ea) then
+  state_key = state_str(3)
+ else
+  state_key = state_str(1)
+ end if
  call find_specified_suffix(inpname, '.in', i)
  inpname1 = inpname(1:i-1)//'.t'
  open(newunit=fid,file=TRIM(inpname),status='old',position='rewind')
@@ -4272,14 +4419,20 @@ subroutine modify_mem_ncore_nstate_in_qchem_inp(inpname, mem, ncore, nstate, x_t
 
  do while(.true.)
   read(fid,'(A)') buf
-  if(buf(1:9) == 'ee_states') exit
+  if(buf(1:9) == state_key) exit
   write(fid1,'(A)') TRIM(buf)
  end do ! for while
 
- if(x_triplet) then
-  write(fid1,'(A,I0)') 'ee_triplets = ', nstate
+ if(ip) then
+  write(fid1,'(A,I0)') 'ip_states = ', nstate
+ else if(ea) then
+  write(fid1,'(A,I0)') 'ea_states = ', nstate
  else
-  write(fid1,'(A,I0)') 'ee_states = ', nstate
+  if(x_triplet) then
+   write(fid1,'(A,I0)') 'ee_triplets = ', nstate
+  else
+   write(fid1,'(A,I0)') 'ee_states = ', nstate
+  end if
  end if
  read(fid,'(A)') buf ! assuming it is n_frozen_core
  write(fid1,'(A,I0)') 'n_frozen_core = ', ncore

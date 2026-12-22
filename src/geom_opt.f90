@@ -1,4 +1,4 @@
-! written by jxzou at 2031201: perform geometry optimization using Gaussian as
+! written by jxzou at 20231201: perform geometry optimization using Gaussian as
 !  the optimizer
 
 module mol_comp_info
@@ -28,6 +28,8 @@ subroutine get_job_type_from_gjf(gjfname)
  implicit none
  integer :: i, j, fid
  character(len=1) :: str
+ character(len=43), parameter :: error_warn = 'ERROR in subroutine get_job_type&
+                                              &_from_gjf: '
  character(len=240) :: buf
  character(len=240), intent(in) :: gjfname
 
@@ -41,19 +43,18 @@ subroutine get_job_type_from_gjf(gjfname)
  end do ! for while
 
  if(i /= 0) then
-  write(6,'(/,A)') 'ERROR in subroutine get_job_type_from_gjf: problematic file.'
-  write(6,'(A)') 'Filename='//TRIM(gjfname)
+  write(6,'(/,A)') error_warn//'wrong syntax in file'
+  write(6,'(A)') TRIM(gjfname)
   close(fid)
   stop
  end if
 
  read(fid,'(A)') str
  close(fid)
- if(str /= ' ') then
-  write(6,'(/,A)') 'ERROR in subroutine get_job_type_from_gjf: please write all&
-                   & keywords in one'
+ if(LEN_TRIM(str) > 0) then
+  write(6,'(/,A)') error_warn//'please write all keywords in one'
   write(6,'(A)') 'line. Multiple lines of keywords are not supported in geom_opt.'
-  write(6,'(A)') 'str='//str
+  write(6,'(A)') 'gjfname='//TRIM(gjfname)
   stop
  end if
 
@@ -159,6 +160,27 @@ program geom_opt
                         dm_name2, engrad, propfile1, propfile2, bibtex])
 end program geom_opt
 
+! delete a keyword (with its subkeywords, if any) in buf
+! Note: do not include any space in key
+subroutine del_kywrd_in_buf(buf, key)
+ implicit none
+ integer :: i, j, k1, k2
+ character(len=*), intent(in) :: key
+ character(len=240), intent(inout) :: buf
+
+ i = INDEX(buf, key)
+ if(i == 0) return
+ ! now i > 0
+ k1 = LEN_TRIM(key)
+ k2 = LEN_TRIM(buf)
+ j = i + k1 - 2 + INDEX(buf(i+k1-1:), ' ')
+ if(j == k2+1) then
+  buf(i:) = ' '
+ else
+  buf = buf(1:i-1)//TRIM(buf(j+1:))
+ end if
+end subroutine del_kywrd_in_buf
+
 subroutine gen_guess_only_gjf(gjfname, gjfname1)
  use mol_comp_info, only: init_scf
  implicit none
@@ -182,7 +204,6 @@ subroutine gen_guess_only_gjf(gjfname, gjfname1)
  end do ! for while
 
  call lower(buf)
-
  i = INDEX(buf, 'wb97m-v')
  if(i > 0) buf = buf(1:i-1)//'wB97X'//TRIM(buf(i+7:))
 
@@ -202,27 +223,6 @@ subroutine gen_guess_only_gjf(gjfname, gjfname1)
  close(fid)
  close(fid1)
 end subroutine gen_guess_only_gjf
-
-! delete a keyword (with its subkeywords, if any) in buf
-! Note: do not include any space in key
-subroutine del_kywrd_in_buf(buf, key)
- implicit none
- integer :: i, j, k1, k2
- character(len=*), intent(in) :: key
- character(len=240), intent(inout) :: buf
-
- i = INDEX(buf, key)
- if(i == 0) return
- ! now i > 0
- k1 = LEN_TRIM(key)
- k2 = LEN_TRIM(buf)
- j = i + k1 - 2 + INDEX(buf(i+k1-1:), ' ')
- if(j == k2+1) then
-  buf(i:) = ' '
- else
-  buf = buf(1:i-1)//TRIM(buf(j+1:))
- end if
-end subroutine del_kywrd_in_buf
 
 subroutine gen_orca_inp_gbw(gjfname)
  use mol_comp_info, only: mem, nproc, method, gau_path

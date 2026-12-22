@@ -1,6 +1,10 @@
 ! written by jxzou at 20210305: move HF subroutines here
 ! updated by jxzou at 20210305: add interfaces with ORCA and PSI4 (for RI-JK HF)
 
+!TODO: support HF_prog=auto, which means that the default order is
+!      Gaussian > PySCF > ORCA > PSI4
+! If Gaussian does not exist, PySCF will be called automatically.
+
 ! For a broken-symmetry singlet UHF calculation, copy a given .gjf file (with
 ! `guess=read`) and modify guess=read to guess=mix
 subroutine gen_bs_uhf_guess_gjf(uhf_gjf)
@@ -1186,7 +1190,7 @@ subroutine read_hf_e_and_ss_from_orca_out(outname, hf_type, e, ss)
  character(len=240) :: buf
  character(len=240), intent(in) :: outname
 
- e = 0d0; ss = 0d0
+ i = 0; e = 0d0; ss = 0d0
  open(newunit=fid,file=TRIM(outname),status='old',position='append')
 
  do while(.true.)
@@ -1200,16 +1204,15 @@ subroutine read_hf_e_and_ss_from_orca_out(outname, hf_type, e, ss)
  end do ! for while
 
  if(i /= 0) then
-  write(6,'(/,A)') "ERROR in subroutine read_hf_e_and_ss_from_orca_out: no 'To&
-                   &tal Energy' found"
+  write(6,'(/,A)') 'ERROR in subroutine read_hf_e_and_ss_from_orca_out: no `Tot&
+                   &al Energy` found'
   write(6,'(A)') 'in file '//TRIM(outname)
   close(fid)
   stop
  end if
 
- i = INDEX(buf, ':')
- read(buf(i+1:),*) e
  close(fid)
+ call get_dpv_after_flag(buf, ':', .true., e)
  call read_spin_square_from_orca_out(outname, hf_type, ss)
 end subroutine read_hf_e_and_ss_from_orca_out
 

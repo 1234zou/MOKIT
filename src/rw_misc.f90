@@ -1114,11 +1114,15 @@ subroutine write_EOu(EOu, e, natom, grad)
  implicit none
  integer :: fid
  integer, intent(in) :: natom
+!f2py intent(in) :: natom
  real(kind=8), intent(in) :: e, grad(3*natom)
- character(len=720), intent(in) :: EOu
+!f2py intent(in) :: e, grad
+!f2py depend(natom) :: grad
+ character(len=*), intent(in) :: EOu
+!f2py intent(in) :: EOu
 
  open(newunit=fid,file=TRIM(EOu),status='replace')
- write(fid,'(4D20.12)') e, 0d0,0d0,0d0
+ write(fid,'(4D20.12)') e,0d0,0d0,0d0
  write(fid,'(3D20.12)') grad
  close(fid)
 end subroutine write_EOu

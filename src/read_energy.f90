@@ -182,7 +182,8 @@ subroutine read_scf_e_from_cp2k_out(outname, scf_e)
 end subroutine read_scf_e_from_cp2k_out
 
 ! read IP-/EA-ADC energies from a specified PySCF output file
-subroutine read_adc_e_from_pyscf_out(outname, nstate, e, ssquare, fosc)
+subroutine read_adc_e_from_pyscf_out(outname, ip_or_ea, nstate, e, ssquare, &
+                                     fosc)
  implicit none
  integer :: i, k, fid
  integer, intent(in) :: nstate
@@ -190,8 +191,11 @@ subroutine read_adc_e_from_pyscf_out(outname, nstate, e, ssquare, fosc)
  real(kind=8), intent(out) :: e(0:nstate), ssquare(nstate), fosc(nstate)
  character(len=6) :: str6
  character(len=17), parameter :: adc_str = 'ADC calculation s'
+ character(len=38), parameter :: error_warn = 'subroutine read_adc_e_from_pyscf&
+                                              &_out: '
  character(len=240) :: buf
  character(len=240), intent(in) :: outname
+ logical, intent(in) :: ip_or_ea
 
  e = 0d0; ssquare = 0d0; fosc = 0d0
  !TODO: The ground state <S^2> belongs to UMP2, maybe we can compute it in the
@@ -218,23 +222,41 @@ subroutine read_adc_e_from_pyscf_out(outname, nstate, e, ssquare, fosc)
  end do ! for while
  read(fid,'(A)') buf ! skip 1 line
 
- do i = 1, nstate, 1
-  read(fid,'(A)') buf
-  call get_dpv_after_flag(buf, '=', .true., e(i))
-  e(i) = e(i) + e(0)
-  k = INDEX(buf, 'Osc. strength =')
-  if(k == 0) then
-   write(6,'(/,A)') 'ERROR in read_adc_e_from_pyscf_out: `Osc. strength =` not &
-                    &located in file'
-   write(6,'(A)') TRIM(outname)
-   write(6,'(A)') 'Please check whether your PySCF version is >= 2.12.0'
-   close(fid)
-   stop
-  end if
-  read(buf(k+15:),*) fosc(i)
-  k = INDEX(buf, 'S^2 =')
-  if(k > 0) read(buf(k+5:),*) ssquare(i)
- end do ! for i
+ if(ip_or_ea) then ! IP-/EA-ADC
+  do i = 1, nstate, 1
+   read(fid,'(A)') buf
+   call get_dpv_after_flag(buf, '=', .true., e(i))
+   e(i) = e(i) + e(0)
+   k = INDEX(buf, 'Spec. factor =')
+   if(k == 0) then
+    write(6,'(/,A)') error_warn//'`Spec. factor =` not located in file'
+    write(6,'(A)') TRIM(outname)
+    write(6,'(A)') 'Please check whether your PySCF version is >= 2.12.0'
+    close(fid)
+    stop
+   end if
+   read(buf(k+14:),*) fosc(i)
+   k = INDEX(buf, 'S^2 =')
+   if(k > 0) read(buf(k+5:),*) ssquare(i)
+  end do ! for i
+ else              ! EE-ADC
+  do i = 1, nstate, 1
+   read(fid,'(A)') buf
+   call get_dpv_after_flag(buf, '=', .true., e(i))
+   e(i) = e(i) + e(0)
+   k = INDEX(buf, 'Osc. strength =')
+   if(k == 0) then
+    write(6,'(/,A)') error_warn//'`Osc. strength =` not located in file'
+    write(6,'(A)') TRIM(outname)
+    write(6,'(A)') 'Please check whether your PySCF version is >= 2.12.0'
+    close(fid)
+    stop
+   end if
+   read(buf(k+15:),*) fosc(i)
+   k = INDEX(buf, 'S^2 =')
+   if(k > 0) read(buf(k+5:),*) ssquare(i)
+  end do ! for i
+ end if
 
  close(fid)
 end subroutine read_adc_e_from_pyscf_out
@@ -621,10 +643,10 @@ subroutine read_adc_e_from_tm_out(outname, nstate, e, fosc)
  end if
 end subroutine read_adc_e_from_tm_out
 
-subroutine read_adc_e_from_qchem_out(outname, nstate, e, fosc)
+subroutine read_adc_e_from_qchem_out(outname, adc_n, nstate, e, fosc)
  implicit none
- integer :: i, j, k, fid
- integer, intent(in) :: nstate
+ integer :: i, k, fid
+ integer, intent(in) :: adc_n, nstate
  real(kind=8), intent(out) :: e(0:nstate), fosc(nstate)
  character(len=47), parameter :: error_warn = 'ERROR in subroutine read_adc_e_f&
                                               &rom_qchem_out: '
@@ -635,53 +657,50 @@ subroutine read_adc_e_from_qchem_out(outname, nstate, e, fosc)
  e = 0d0; fosc = 0d0; determined = .false.; x_triplet = .false.
  open(newunit=fid,file=TRIM(outname),status='old',position='rewind')
 
+ select case(adc_n)
+ case(2)
+  do while(.true.)
+   read(fid,'(A)',iostat=i) buf
+   if(i /= 0) exit
+   if(buf(33:48)=='RI-MP(2) Summary' .or. &
+      buf(32:48)=='SOS-MP(2) Summary') exit
+  end do ! for while
+ case(3)
+  do while(.true.)
+   read(fid,'(A)',iostat=i) buf
+   if(i /= 0) exit
+   if(buf(34:46) == 'MP(3) Summary') exit
+  end do ! for while
+ case default
+  write(6,'(/,A,I0)') error_warn//'invalid adc_n=', adc_n
+  write(6,'(A)') 'outname='//TRIM(outname)
+  stop
+ end select
+
+ if(i /= 0) then
+  write(6,'(/,A)') error_warn//'failed to read the ground state energy'
+  write(6,'(A)') 'in file '//TRIM(outname)
+  close(fid)
+  stop
+ end if
+
+ do i = 1, 3
+  read(fid,'(A)') buf
+ end do
+ call get_dpv_after_flag(buf, ':', .true., e(0))
+ k = 0
+
  do while(.true.)
   read(fid,'(A)',iostat=i) buf
   if(i /= 0) exit
   if(buf(3:15) == 'Total energy:') then
-   call get_dpv_after_flag(buf, ':', .true., e(0)) ! MP2/MP3
-   exit
-  end if
- end do ! for while
-
- if(i /= 0) then
-  write(6,'(/,A)') error_warn//'"Total energy:" not found in file'
-  write(6,'(A)') TRIM(outname)
-  close(fid)
-  stop
- end if
- k = 1
-
- do while(.true.)
-  read(fid,'(A)',iostat=i) buf
-  if(i /= 0) exit
-  if(buf(3:15) == 'Excited state') then
-   if(.not. determined) then
-    j = INDEX(buf, '(')
-    select case(buf(j+1:j+7))
-    case('singlet')
-     determined = .true.
-    case('triplet')
-     determined = .true.
-     x_triplet = .true.
-    case default
-     write(6,'(/,A)') error_warn//'state spin cannot be recognized.'
-     write(6,'(A)') 'buf='//TRIM(buf)
-     stop
-    end select
-   end if
-   do j = 1, 4
-    read(fid,'(A)') buf
-   end do ! for j
-   call get_dpv_after_flag(buf, ':', .true., e(k))
-   if(.not. x_triplet) then
-    do j = 1, 3
-     read(fid,'(A)') buf
-    end do ! for j
-    call get_dpv_after_flag(buf, ':', .true., fosc(k))
-   end if
    k = k + 1
-   if(k == nstate+1) exit
+   call get_dpv_after_flag(buf, ':', .true., e(k))
+   read(fid,'(A)') buf
+   read(fid,'(A)') buf
+   read(fid,'(A)') buf
+   call get_dpv_after_flag(buf, ':', .true., fosc(k))
+   if(k == nstate) exit
   end if
  end do ! for while
 
@@ -1702,9 +1721,9 @@ subroutine read_mrpt_energy_from_gau_log(outname, ref_e, corr_e)
  corr_e = corr_e - ref_e
 end subroutine read_mrpt_energy_from_gau_log
 
-! read NEVPT2 energy from PySCF output file
-subroutine read_mrpt_energy_from_pyscf_out(outname, target_mult, target_root, &
-                                           ref_e, corr_e)
+! read CASPT2 energy from PySCF output file
+subroutine read_caspt2_e_from_pyscf_out(outname, target_mult, target_root, &
+                                        ref_e, corr_e)
  implicit none
  integer :: i, k, fid
  integer, intent(in) :: target_mult, target_root
@@ -1713,8 +1732,111 @@ subroutine read_mrpt_energy_from_pyscf_out(outname, target_mult, target_root, &
  real(kind=8) :: ssquare0, ssquare
  real(kind=8), parameter :: ss_diff_thres = 1d-3
  real(kind=8), intent(out) :: ref_e, corr_e
- character(len=53), parameter :: error_warn = 'ERROR in subroutine read_mrpt_en&
-                                              &ergy_from_pyscf_out: '
+ character(len=50), parameter :: error_warn = 'ERROR in subroutine read_caspt2_&
+                                              &e_from_pyscf_out: '
+ character(len=240) :: buf
+ character(len=240), intent(in) :: outname
+
+ ssquare0 = 0.25d0*DBLE(target_mult*target_mult - 1)
+ ssquare = 0d0; ref_e = 0d0; corr_e = 0d0
+ open(newunit=fid,file=TRIM(outname),status='old',position='append')
+
+ do while(.true.)
+  BACKSPACE(fid)
+  BACKSPACE(fid)
+  if(buf(1:7) == 'SCF ene') then
+   i = -1; exit
+  end if
+  read(fid,'(A)',iostat=i) buf
+  if(i /= 0) exit
+  if(buf(1:11) == 'E(CASPT2) =') then
+   call get_dpv_after_flag(buf, '=', .false., corr_e)
+   exit
+  end if
+ end do ! for while
+
+ if(i /= 0) then
+  write(6,'(/,A)') error_warn//'`E(CASPT2) =` not found in file'
+  write(6,'(A)') TRIM(outname)
+  close(fid)
+  stop
+ end if
+
+ if(target_root == 0) then
+  do while(.true.)
+   BACKSPACE(fid)
+   BACKSPACE(fid)
+   if(buf(1:7) == 'SCF ene') then
+    i = -1; exit
+   end if
+   read(fid,'(A)',iostat=i) buf
+   if(i /= 0) exit
+   if(buf(1:7) == 'CASCI E') exit
+  end do ! for while
+ else
+  do while(.true.)
+   BACKSPACE(fid)
+   BACKSPACE(fid)
+   if(buf(1:7) == 'SCF ene') then
+    i = -1; exit
+   end if
+   read(fid,'(A)',iostat=i) buf
+   if(i /= 0) exit
+   if(buf(1:11) == 'CASCI state') then
+    read(buf(12:),*) k
+    if(k == target_root) exit
+   end if
+  end do ! for while
+ end if
+
+ if(i /= 0) then
+  write(6,'(/,A)') error_warn//'no CASCI energy found in file'
+  write(6,'(A)') TRIM(outname)
+  write(6,'(A,I0)') 'target_root=', target_root
+  close(fid)
+  stop
+ end if
+
+ call get_dpv_after_flag(buf, '=', .true., ref_e)
+ call get_dpv_after_flag(buf, '=', .false., ssquare)
+
+ if(DABS(ssquare0 - ssquare) > ss_diff_thres) then
+  write(6,'(/,A,F8.3,A,F10.3)') 'Expected <S^2>=',ssquare0,', Calc. <S^2>=', &
+                                ssquare
+  write(6,'(A)') error_warn//'it seems that CASCI is'
+  write(6,'(A)') 'converged to a different spin state. Please check file'
+  write(6,'(A)') TRIM(outname)
+  call prt_pyscf_forge_recommend()
+  close(fid)
+  stop
+ end if
+
+ BACKSPACE(fid)
+ BACKSPACE(fid)
+ read(fid,'(A)') buf
+ close(fid)
+
+ if(buf(1:14) == 'CASCI not conv') then
+  write(6,'(/,A)') error_warn//'CASCI Davidson iteration is'
+  write(6,'(A)') 'not converged in file '//TRIM(outname)
+  call prt_pyscf_forge_recommend()
+  stop
+ end if
+end subroutine read_caspt2_e_from_pyscf_out
+
+! read NEVPT2 energy from PySCF output file
+subroutine read_nevpt2_e_from_pyscf_out(outname, target_mult, target_root, &
+                                        ref_e, corr_e)
+ implicit none
+ integer :: i, k, fid
+ integer, intent(in) :: target_mult, target_root
+ ! target_mult: target spin multiplicity
+ ! target_root: 0 for the ground state, >0 for excited state
+ real(kind=8) :: ssquare0, ssquare
+ real(kind=8), parameter :: ss_diff_thres = 1d-3
+ real(kind=8), intent(out) :: ref_e, corr_e
+ character(len=50), parameter :: error_warn = 'ERROR in subroutine read_nevpt2_&
+                                              &e_from_pyscf_out: '
  character(len=240) :: buf
  character(len=240), intent(in) :: outname
 
@@ -1807,13 +1929,55 @@ subroutine read_mrpt_energy_from_pyscf_out(outname, target_mult, target_root, &
   call prt_pyscf_forge_recommend()
   stop
  end if
-end subroutine read_mrpt_energy_from_pyscf_out
+end subroutine read_nevpt2_e_from_pyscf_out
 
-! read CASTP2 energy from OpenMolcas output file
+! read CASPT2 energy from OpenMolcas output file
+subroutine read_caspt2_e_from_molcas_out(outname, ref_e, corr_e)
+ implicit none
+ integer :: i, fid
+ real(kind=8), intent(out) :: ref_e, corr_e
+!f2py intent(out) :: ref_e, corr_e
+ character(len=51), parameter :: error_warn = 'ERROR in subroutine read_caspt2_&
+                                              &e_from_molcas_out: '
+ character(len=240) :: buf
+ character(len=240), intent(in) :: outname
+!f2py intent(in) :: outname
+
+ ref_e = 0d0; corr_e = 0d0
+ open(newunit=fid,file=TRIM(outname),status='old',position='rewind')
+
+ do while(.true.)
+  read(fid,'(A)',iostat=i) buf
+  if(i /= 0) exit
+  if(buf(7:23) == 'Reference energy:') exit
+ end do ! for while
+
+ if(i /= 0) then
+  write(6,'(/,A)') error_warn//'no reference energy found in'
+  write(6,'(A)') 'file '//TRIM(outname)
+  close(fid)
+  stop
+ end if
+
+ call get_dpv_after_flag(buf, ':', .true., ref_e)
+
+ do i = 1, 3
+  read(fid,'(A)') buf
+ end do ! for i 
+
+ call get_dpv_after_flag(buf, ':', .true., corr_e)
+ corr_e = corr_e - ref_e
+
+ close(fid)
+end subroutine read_caspt2_e_from_molcas_out
+
+! read MRPT2 energy from OpenMolcas output file
 subroutine read_mrpt_energy_from_molcas_out(outname, itype, ref_e, corr_e)
  implicit none
  integer :: i, j, fid
  integer, intent(in) :: itype ! 1/2/3 for SC-NEVPT2/FIC-NEVPT2/CASPT2
+ character(len=54), parameter :: error_warn = 'ERROR in subroutine read_mrpt_en&
+                                              &ergy_from_molcas_out: '
  character(len=240) :: buf
  character(len=240), intent(in) :: outname
  real(kind=8) :: rtmp
@@ -1821,8 +1985,7 @@ subroutine read_mrpt_energy_from_molcas_out(outname, itype, ref_e, corr_e)
 
  ref_e = 0d0; corr_e = 0d0
  if(itype<1 .or. itype>3) then
-  write(6,'(/,A,I0)') 'ERROR in subroutine read_mrpt_energy_from_molcas_out: in&
-                      &valid itype=', itype
+  write(6,'(/,A,I0)') error_warn//'invalid itype=', itype
   write(6,'(A)') 'Allowed values are 1/2/3 for SC-NEVPT2/FIC-NEVPT2/CASPT2.'
   stop
  end if
@@ -1837,9 +2000,8 @@ subroutine read_mrpt_energy_from_molcas_out(outname, itype, ref_e, corr_e)
   end do ! for while
 
   if(i /= 0) then
-   write(6,'(/,A)') 'ERROR in subroutine read_mrpt_energy_from_molcas_out: No r&
-                    &eference energy'
-   write(6,'(A)') 'found in file '//TRIM(outname)
+   write(6,'(/,A)') error_warn//'no reference energy found in file'
+   write(6,'(A)') TRIM(outname)
    close(fid)
    stop
   end if
@@ -1855,9 +2017,8 @@ subroutine read_mrpt_energy_from_molcas_out(outname, itype, ref_e, corr_e)
   end do ! for while
  
   if(i /= 0) then
-   write(6,'(/,A)') "ERROR in subroutine read_mrpt_energy_from_molcas_out: No &
-                    &'state number:   1'"
-   write(6,'(A)') 'found in file '//TRIM(outname)
+   write(6,'(/,A)') error_warn//'no `state number:   1` found in'
+   write(6,'(A)') 'file '//TRIM(outname)
    close(fid)
    stop
   end if
@@ -1869,9 +2030,8 @@ subroutine read_mrpt_energy_from_molcas_out(outname, itype, ref_e, corr_e)
   end do ! for j
 
   if(i/=0 .or. j==16) then
-   write(6,'(/,A)') 'ERROR in subroutine read_mrpt_energy_from_molcas_out: No N&
-                    &EVPT2 energy found'
-   write(6,'(A)') 'in file '//TRIM(outname)
+   write(6,'(/,A)') error_warn//'no NEVPT2 energy found in'
+   write(6,'(A)') 'file '//TRIM(outname)
    close(fid)
    stop
   end if
@@ -1890,9 +2050,8 @@ subroutine read_mrpt_energy_from_molcas_out(outname, itype, ref_e, corr_e)
   end do ! for while
  
   if(i /= 0) then
-   write(6,'(/,A)') 'ERROR in subroutine read_mrpt_energy_from_molcas_out: No r&
-                    &eference energy'
-   write(6,'(A)') 'found in file '//TRIM(outname)
+   write(6,'(/,A)') error_warn//'no reference energy found in'
+   write(6,'(A)') 'file '//TRIM(outname)
    close(fid)
    stop
   end if
@@ -1908,8 +2067,7 @@ subroutine read_mrpt_energy_from_molcas_out(outname, itype, ref_e, corr_e)
   corr_e = corr_e - ref_e
 
  case default
-  write(6,'(/,A,I0)') 'ERROR in subroutine read_mrpt_energy_from_molcas_out: in&
-                      &valid itype=', itype
+  write(6,'(/,A,I0)') error_warn//'invalid itype=', itype
   stop
  end select
 

@@ -300,7 +300,7 @@ subroutine do_gvb_qchem(proname, pair_fch)
  gms_inp = TRIM(proname1)//'_s.inp'
  gradname= TRIM(proname1)//'.131.0'
 
- call fch2qchem_wrap(pair_fch, 1, npair, inpname)
+ call fch2qchem_wrap(pair_fch, 1, npair, .false., inpname)
  ! Note: nopen is determined automatically in fch2qchem
 
  if(bgchg) call add_bgcharge2inp_wrap(chgname, inpname)

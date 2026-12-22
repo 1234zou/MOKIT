@@ -1,6 +1,8 @@
 ! written by jxzou at 20210111: moved from subroutine do_mrpt2 in automr.f90
 ! updated by jxzou at 20210224: add CASPT2 interface with ORCA
 
+!TODO: check state-specific (excited-state) CASCI-CASPT2 reading and outputs
+
 ! Warning: fully occupied active space like (14e,7o) is allowed in NEVPT2, and
 !  the NEVPT2 energy is not equal to RHF-MP2 energy. Moreover, the NEVPT2 energy
 !  will vary with which seven doubly occupied MOs are put into this active space.
@@ -35,8 +37,7 @@ subroutine do_mrpt2()
  integer :: i, SYSTEM, RENAME
  character(len=24) :: data_string
  character(len=30), parameter :: error_warn = 'ERROR in subroutine do_mrpt2: '
- character(len=240) :: string, pyname, outname, inpname, inporb
- character(len=240) :: mklname, cmofch
+ character(len=240) :: string, pyname, outname, inpname, inporb, mklname, cmofch
  real(kind=8) :: ref_e, corr_e
  logical :: alive(5)
 
@@ -148,7 +149,7 @@ subroutine do_mrpt2()
    pyname = casnofch(1:i)//'NEVPT2.py'
    outname = casnofch(1:i)//'NEVPT2.out'
    call bas_fch2py_wrap(casnofch, .false., pyname)
-   call prt_nevpt2_script_into_py(pyname)
+   call prt_pyscf_nevpt2_script(pyname)
    if(bgchg) call add_bgcharge2inp_wrap(chgname, pyname)
    call submit_pyscf_job(pyname, .true.)
 
@@ -223,6 +224,15 @@ subroutine do_mrpt2()
   write(6,'(A,2(I0,A))') 'CASPT2(',nacte,'e,',nacto,'o) using program '//&
                          TRIM(caspt_prog)
   select case(TRIM(caspt_prog))
+  case('pyscf')
+   call find_specified_suffix(casnofch, '_NO', i)
+   pyname = casnofch(1:i)//'CASPT2.py'
+   outname = casnofch(1:i)//'CASPT2.out'
+   call bas_fch2py_wrap(casnofch, .false., pyname)
+   call prt_pyscf_caspt2_script(pyname)
+   if(bgchg) call add_bgcharge2inp_wrap(chgname, pyname)
+   call submit_pyscf_job(pyname, .true.)
+
   case('openmolcas')
    call check_exe_exist(molcas_path)
    ! For DMRG-CASPT2, use CMOs rather than NOs
@@ -333,7 +343,7 @@ subroutine do_mrpt2()
    if(alive(1)) target_root = i
    i = mult
    if(iroot>0 .and. mult/=xmult) i = xmult
-   call read_mrpt_energy_from_pyscf_out(outname, i, target_root, ref_e, corr_e)
+   call read_nevpt2_e_from_pyscf_out(outname, i, target_root, ref_e, corr_e)
    ref_e = ref_e + ptchg_e
   case('molpro')
    if(FIC) then
@@ -358,8 +368,15 @@ subroutine do_mrpt2()
   end select
  else if(caspt2) then ! read CASPT2 energy
   select case(TRIM(caspt_prog))
+  case('pyscf')
+   call read_target_root_from_pyscf_out(outname, i, alive(1))
+   if(alive(1)) target_root = i
+   i = mult
+   if(iroot>0 .and. mult/=xmult) i = xmult
+   call read_caspt2_e_from_pyscf_out(outname, i, target_root, ref_e, corr_e)
+   ref_e = ref_e + ptchg_e
   case('openmolcas')
-   call read_mrpt_energy_from_molcas_out(outname, 3, ref_e, corr_e)
+   call read_caspt2_e_from_molcas_out(outname, ref_e, corr_e)
    ref_e = ref_e + ptchg_e
   case('molpro')
    call read_mrpt_energy_from_molpro_out(outname, 3, ref_e, corr_e)
@@ -400,7 +417,7 @@ subroutine do_mrpt2()
   else
    write(6,'(A,F18.8,1X,A4)')'E(SC-NEVPT2) = ', nevpt2_e, 'a.u.'
   end if
- else if(mrmp2) then ! MRMP2
+ else if(mrmp2) then  ! MRMP2
   mrmp2_e = ref_e + corr_e
   write(6,'(A,F18.8,1X,A4)') 'E(corr)      = ', corr_e,  'a.u.'
   write(6,'(A,F18.8,1X,A4)') 'E(MRMP2)     = ', mrmp2_e, 'a.u.'
@@ -408,7 +425,7 @@ subroutine do_mrpt2()
   ovbmp2_e = ref_e + corr_e
   write(6,'(A,F18.8,1X,A4)') 'E(corr)      = ', corr_e,  'a.u.'
   write(6,'(A,F18.8,1X,A4)') 'E(OVB-MP2)   = ', ovbmp2_e,'a.u.'
- else           ! SDSPT2
+ else                 ! SDSPT2
   sdspt2_e = ref_e + corr_e + davidson_e
   write(6,'(A,F18.8,1X,A4)') 'Davidson correction=',davidson_e,'a.u.'
   write(6,'(A,F18.8,1X,A4)') 'E(corr)      = ', corr_e,  'a.u.'
@@ -724,7 +741,7 @@ subroutine prt_caspt2_orca_inp(inpname)
 end subroutine prt_caspt2_orca_inp
 
 ! print SC-/PC-NEVPT2 script into a given .py script
-subroutine prt_nevpt2_script_into_py(pyname)
+subroutine prt_pyscf_nevpt2_script(pyname)
  use mol, only: mult, nacto, nacta, nactb
  use mr_keyword, only: mem, nproc, dmrgci, dmrgscf, maxM, hardwfn, crazywfn, &
   xmult, iroot, nstate, FIC, RI, RIJK_bas, block_mpi
@@ -857,7 +874,7 @@ subroutine prt_nevpt2_script_into_py(pyname)
 
  close(fid2)
  i = RENAME(TRIM(pyname1), TRIM(pyname))
-end subroutine prt_nevpt2_script_into_py
+end subroutine prt_pyscf_nevpt2_script
 
 ! print PySCF+Block2 DMRG-SC/PC-NEVPT2 settings
 subroutine prt_dmrg_nevpt2_setting(fid, iroot, nstate, maxM, FIC)
@@ -916,6 +933,145 @@ subroutine prt_dmrg_nevpt2_setting(fid, iroot, nstate, maxM, FIC)
   end if
  end if
 end subroutine prt_dmrg_nevpt2_setting
+
+! add/print ic-CASPT2 keywords into a given PySCF script
+subroutine prt_pyscf_caspt2_script(pyname)
+ use mol, only: mult, nacto, nacta, nactb
+ use mr_keyword, only: mem, nproc, dmrgci, dmrgscf, maxM, hardwfn, crazywfn, &
+  xmult, iroot, FIC, RI, RIJK_bas, block_mpi
+ implicit none
+ integer :: i, fid1, fid2, RENAME
+ character(len=21) :: RIJK_bas1
+ character(len=240) :: buf, ci_vec, pyname1
+ character(len=240), intent(in) :: pyname
+ logical :: dmrg
+
+ dmrg = (dmrgci .or. dmrgscf)
+ if(dmrg) then
+  write(6,'(/,A)') 'ERROR in subroutine prt_pyscf_caspt2_script: DMRG-CASPT2 is&
+                   & not supported'
+  write(6,'(A)') 'by PySCF currently.'
+  stop
+ end if
+ call find_specified_suffix(pyname, '_CASPT2.py', i)
+ ci_vec = pyname(1:i-1)//'_CI.npy'
+ pyname1 = pyname(1:i-1)//'.t'
+
+ open(newunit=fid1,file=TRIM(pyname),status='old',position='rewind')
+ open(newunit=fid2,file=TRIM(pyname1),status='replace')
+
+ do while(.true.)
+  read(fid1,'(A)') buf
+  if(buf(1:17) == 'from pyscf import') exit
+  write(fid2,'(A)') TRIM(buf)
+ end do ! for while
+
+ if(dmrg) then
+  buf = TRIM(buf)//', mcscf, dmrgscf'
+  if(.not. FIC) buf = TRIM(buf)//', mrpt'
+  write(fid2,'(A)') TRIM(buf)
+ else
+  buf = TRIM(buf)//', mcscf'
+  if(.not. FIC) buf = TRIM(buf)//', mrpt'
+  write(fid2,'(A)') TRIM(buf)
+  write(fid2,'(A)') 'from mokit.lib.auto import casci_wrapper'
+  write(fid2,'(A)') 'from os import path'
+  write(fid2,'(A)') 'import numpy as np'
+ end if
+
+ do while(.true.)
+  read(fid1,'(A)') buf
+  if(LEN_TRIM(buf) == 0) exit
+  write(fid2,'(A)') TRIM(buf)
+ end do ! for while
+
+ if(dmrg) then
+  write(fid2,'(/,A)',advance='no') "dmrgscf.settings.MPIPREFIX = '"
+  if(block_mpi) write(fid2,'(A,I0)',advance='no') 'mpirun -n ', nproc
+  write(fid2,'(A)') "'"
+  write(fid2,'(A,I0)') 'nproc = ', nproc
+ else
+  write(fid2,'(/,A,I0)') 'nproc = ', nproc
+ end if
+ write(fid2,'(A)') 'lib.num_threads(nproc)'
+
+ do while(.true.)
+  read(fid1,'(A)') buf
+  if(buf(1:15) == 'lib.num_threads') cycle
+  if(buf(1:13) == 'mf.max_memory') cycle
+  if(buf(1:9) == 'mf.kernel') exit
+  write(fid2,'(A)') TRIM(buf)
+ end do ! for while
+
+ write(fid2,'(A,I0,A)') 'mf.max_memory = ', mem*1000, ' # MB'
+ if(RI) then
+  call auxbas_convert(RIJK_bas, RIJK_bas1, 1)
+  write(fid2,'(A)') "mf = mf.density_fit(auxbasis='"//TRIM(RIJK_bas1)//"')"
+ end if
+ write(fid2,'(A)') TRIM(buf)
+
+ do while(.true.)
+  read(fid1,'(A)',iostat=i) buf
+  if(i /= 0) exit
+  write(fid2,'(A)') TRIM(buf)
+ end do
+ close(fid1,status='delete')
+
+ if(dmrg) then ! DMRG-CASPT2
+  write(fid2,'(3(A,I0),A)')'mc = mcscf.CASCI(mf,',nacto,',(',nacta,',',nactb,'))'
+  write(fid2,'(A,I0,A)') 'mc.fcisolver = dmrgscf.DMRGCI(mol, maxM=', maxM, ')'
+  if(block_mpi) then
+   i = CEILING(0.5*REAL(mem)/REAL(nproc))
+   write(fid2,'(A,I0,A)') 'mc.max_memory = ', (mem-nproc*i)*1000, ' # MB'
+  else
+   i = CEILING(0.4*REAL(mem))
+   write(fid2,'(A,I0,A)') 'mc.max_memory = ', (mem-i)*1000, ' # MB'
+   write(fid2,'(A)') 'mc.fcisolver.threads = nproc'
+  end if
+  write(fid2,'(A,I0,A)') 'mc.fcisolver.memory = ', i, ' # GB'
+  if(crazywfn) then
+   write(fid2,'(A,I0)') 'mc.fcisolver.nroots = ', iroot+3
+  else if(hardwfn) then
+   write(fid2,'(A,I0)') 'mc.fcisolver.nroots = ', iroot+2
+  else
+  if(iroot>0) write(fid2,'(A,I0)') 'mc.fcisolver.nroots = ', iroot+1
+  end if
+  write(fid2,'(A)') 'mc.verbose = 5'
+  write(fid2,'(A)') 'mc.kernel()'
+ else          ! CASCI/CASSCF based CASPT2, not DMRG-based
+  write(fid2,'(A)') 'ci_vec = "'//TRIM(ci_vec)//'"'
+  write(fid2,'(A)') 'if path.exists(ci_vec):'
+  write(fid2,'(4X,A)') 'ci0 = np.load(ci_vec)'
+  write(fid2,'(A)') 'else:'
+  write(fid2,'(4X,A)') 'ci0 = None'
+  write(fid2,'(3(A,I0),A)',advance='no')'mc = casci_wrapper(mf,', nacto, ',(',&
+                                        nacta, ',', nactb, ')'
+  if(iroot > 0) then
+   write(fid2,'(A,I0)',advance='no') ', iroot=', iroot
+   if(xmult /= mult) write(fid2,'(A,I0)',advance='no') ', mult=', xmult
+  end if
+  write(fid2,'(A)',advance='no') ', natorb=False'
+  if(hardwfn) write(fid2,'(A)',advance='no') ', HardWFN=True'
+  if(crazywfn) write(fid2,'(A)',advance='no') ', CrazyWFN=True'
+  write(fid2,'(A)') ', ci0=ci0)'
+  if(iroot > 0) then
+   write(fid2,'(A)') 'ci0 = mc.ci'
+   write(fid2,'(3(A,I0),A)',advance='no')'mc = casci_wrapper(mf,', nacto, ',(',&
+                                         nacta, ',', nactb, ')'
+   write(fid2,'(A)',advance='no') ', natorb=False'
+   if(hardwfn) write(fid2,'(A)',advance='no') ', HardWFN=True'
+   if(crazywfn) write(fid2,'(A)',advance='no') ', CrazyWFN=True'
+   write(fid2,'(A)') ', ci0=ci0)'
+  end if
+  write(fid2,'(A)') 'mr = mrpt.caspt2.CASPT2(mc, frozen=0, ipea_shift=0.25)'
+  write(fid2,'(A)') 'mr.conv_tol_normt = 1e-5'
+  write(fid2,'(A)') 'mr.max_cycle = 200'
+  write(fid2,'(A)') 'mr.kernel()'
+ end if
+
+ close(fid2)
+ i = RENAME(TRIM(pyname1), TRIM(pyname))
+end subroutine prt_pyscf_caspt2_script
 
 ! print NEVPT2 keywords into OpenMolcas .input file
 ! It seems that OpenMolcas does not support CASSCF-NEVPT2. So I have to use

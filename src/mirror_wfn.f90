@@ -800,10 +800,12 @@ subroutine permute_atoms_wfn2(fchname, natm, idx, new_fch)
 
  ! check whether the integer array idx = {1,2,3,...}
  allocate(i1(natm))
- forall(i = 1:natm) i1(i) = i
+ do i = 1, natm, 1
+  i1(i) = i
+ end do ! for i
  if(ALL(i1 == idx)) then
   deallocate(i1)
-  call copy_file(fchname, new_fch)
+  call copy_file(fchname, new_fch, .false.)
   return
  end if
  ! now idx is not {1,2,3,...}
@@ -811,24 +813,24 @@ subroutine permute_atoms_wfn2(fchname, natm, idx, new_fch)
  call check_uhf_in_fch(fchname, is_uhf)
  call read_fch(fchname, is_uhf)
 
- has_sp = .false.
- if(allocated(contr_coeff_sp)) has_sp = .true.
-
- if(natm /= natom) then
-  write(6,'(/,A)') 'ERROR in subroutine permute_atoms_wfn2: natm/=natom.'
-  write(6,'(A,2I5)') 'natm, natom=', natm, natom
-  stop
- end if
  ! natom is used in the module fch_content, and natm is used for idx. They are
  ! supposed to be equal.
+ if(natm /= natom) then
+  write(6,'(/,A)') 'ERROR in subroutine permute_atoms_wfn2: natm/=natom.'
+  write(6,'(2(A,I0))') 'natm=', natm, ', natom=', natom
+  stop
+ end if
+
+ has_sp = .false.
+ if(allocated(contr_coeff_sp)) has_sp = .true.
 
  ! permute arrays ielem and coor
  i1 = ielem
  allocate(r2(3,natom), source=coor)
- forall(i = 1:natom)
+ do i = 1, natom, 1
   ielem(i) = i1(idx(i))
   coor(:,i) = r2(:,idx(i))
- end forall
+ end do ! for i
  deallocate(i1, r2)
 
  ! find beginning indices of primitive functions of each atom
@@ -950,15 +952,24 @@ subroutine permute_atoms_wfn2(fchname, natm, idx, new_fch)
   allocate(kfirst1(natom,10), source=KFirst)
   allocate(klast1(natom,10), source=KLast)
   allocate(prim_exp1(natom), source=RNFroz)
-  forall(i = 1:natom)
+  do i = 1, natom, 1
    Lmax(i) = i1(idx(i))
    LPSkip(i) = bas_idx(idx(i))
    KFirst(i,:) = kfirst1(idx(i),:)
    KLast(i,:) = klast1(idx(i),:)
    RNFroz(i) = prim_exp1(idx(i))
-  end forall
+   end do ! for i
   deallocate(i1, bas_idx, kfirst1, klast1, prim_exp1)
   ! There is no need to permute arrays NLP, CLP1, CLP2 and ZLP
+ end if
+
+ if(allocated(grad)) then ! if gradients exist, update this array
+  allocate(prim_exp1(3*natom), source=grad)
+  do i = 1, natom, 1
+   j = 3*i-2; k = 3*idx(i)-2
+   grad(j:j+2) = prim_exp1(k:k+2)
+  end do ! for i
+  deallocate(prim_exp1)
  end if
 
  call write_fch(new_fch)

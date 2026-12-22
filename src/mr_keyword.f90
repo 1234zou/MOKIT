@@ -265,7 +265,7 @@ module mr_keyword
  ! False: multi-root CASCI-based NEVPT2 or CASPT2
  ! True : QD-NEVPT2 or (X)MS-CASPT2
 
- character(len=10) :: hf_prog      = 'gaussian'
+ character(len=10) :: hf_prog      = 'auto'
  character(len=10) :: gvb_prog     = 'gamess'
  character(len=10) :: gp_prog      = 'openmolcas'
  character(len=10) :: suhf_prog    = 'exscf'
@@ -275,7 +275,7 @@ module mr_keyword
  character(len=10) :: dmrgscf_prog = 'pyscf'
  character(len=10) :: rasci_prog   = 'openmolcas'
  character(len=10) :: rasscf_prog  = 'openmolcas'
- character(len=10) :: caspt_prog   = 'orca'  ! CASPT2/CASPT3
+ character(len=10) :: caspt_prog   = 'pyscf' ! CASPT2/CASPT3
  character(len=10) :: nevpt_prog   = 'pyscf' ! NEVPT2/NEVPT3/NEVPT4(SD)
  character(len=10) :: mrmp2_prog   = 'gamess'
  character(len=10) :: mrcisd_prog  = 'openmolcas'
@@ -295,6 +295,7 @@ module mr_keyword
  character(len=240) :: mrcc_path = ' '
  character(len=240) :: orca_path = ' '
  character(len=240) :: psi4_path = ' '
+ character(len=240) :: pyscf_path = ' '
  character(len=240) :: dalton_path = ' '
  character(len=240) :: bdf_path = ' '
 
@@ -677,8 +678,8 @@ subroutine parse_keyword()
  alive1(1:3) = [(INDEX(longbuf,'hf_prog')>0), (INDEX(longbuf,'readuhf')>0), &
                 (INDEX(longbuf,'readno')>0)]
  if(alive1(1) .and. (alive1(2) .or. alive1(3))) then
-  write(6,'(/,A)') error_warn//"'HF_prog' is useless when 'readuhf'"
-  write(6,'(A)') "or 'readno' is specified."
+  write(6,'(/,A)') error_warn//'`HF_prog` is useless when `readuhf`'
+  write(6,'(A)') 'or `readno` is specified.'
   stop
  end if
 
@@ -686,9 +687,9 @@ subroutine parse_keyword()
               (INDEX(longbuf,'mrcisd_prog')>0),(INDEX(longbuf,'mrmp2_prog')>0),&
               (INDEX(longbuf,'mcpdft_prog')>0)]
  if(COUNT(alive1(1:5) .eqv. .true.) > 1) then
-  write(6,'(/,A)') error_warn//"more than one keyword of 'caspt_prog',"
-  write(6,'(A)') "'nevpt_prog', 'mrmp2_prog', 'mrcisd_prog', 'mcpdft_prog' are&
-                 & detected."
+  write(6,'(/,A)') error_warn//'more than one keyword of `caspt_prog`,'
+  write(6,'(A)') '`nevpt_prog`, `mrmp2_prog`, `mrcisd_prog`, `mcpdft_prog` are &
+                 &detected.'
   write(6,'(A)') 'Only one can be specified in a job.'
   stop
  end if
@@ -1129,21 +1130,21 @@ subroutine check_kywd_compatible()
   stop
  end if
 
- if(DKH2 .and. TRIM(hf_prog)=='pyscf') then
-  write(6,'(/,A)') 'Warning: DKH2 not supported in PySCF. HF in PySCF will use&
-                   & X2C Hamiltonian'
-  write(6,'(A)') 'instead. MOs obtained by these two Hamiltonians are usually&
-                & very similar.'
-  write(6,'(A)') 'If you want to use DKH2 during HF calculations, you can spec&
-                 &ify HF_prog=PSI4/ORCA.'
- end if
-
- if(X2C .and. TRIM(hf_prog)=='gaussian' .and. (.not.skiphf)) then
-  write(6,'(/,A)') 'Warning: X2C is activated but currently HF_prog=Gaussian. S&
-                   &witching to'
-  write(6,'(A)') 'HF_prog=PySCF automatically.'
-  hf_prog = 'pyscf'
- end if
+ select case(TRIM(hf_prog))
+ case('auto')
+  call find_hf_prog(hf_prog) ! automatically determine HF_prog
+ case('pyscf')
+  if(DKH2) then
+   write(6,'(/,A)') 'Warning: DKH2 not supported in PySCF so far. HF in PySCF w&
+                    &ill use X2C Hamil-'
+   write(6,'(A)') 'tonian instead. MOs obtained by these two Hamiltonians are u&
+                  &sually very similar'
+   write(6,'(A)') 'for first four period elements. If you have to use DKH2 duri&
+                  &ng HF calculations,'
+   write(6,'(A)') 'you can specify HF_prog=Gaussian/ORCA/PSI4.'
+  end if
+ end select
+ ! Gaussian26 supports sfX2C, so it will not be checked here
 
  if(casci .or. casscf) then
   if(casci) then
@@ -1156,7 +1157,7 @@ subroutine check_kywd_compatible()
    case('pyscf','orca','openmolcas','molpro','mrcc','psi4')
    case default
     write(6,'(/,A)') error_warn//'CASCI/CASSCF with RI-JK is not supported'
-    write(6,'(A)') 'for CASCI_prog or CASSCF_prog='//TRIM(cas_prog)
+    write(6,'(A)') 'for CASCI_prog/CASSCF_prog='//TRIM(cas_prog)
     write(6,'(A)') 'You should specify CASCI_prog or CASSCF_prog=PySCF/&
                    &ORCA/OpenMolcas/Molpro/MRCC/PSI4.'
     stop
@@ -1409,8 +1410,7 @@ subroutine check_kywd_compatible()
  case('openmolcas','dalton','psi4','gamess')
  case default
   write(6,'(/,A)') error_warn
-  write(6,'(A)') 'User specified MRCISDT program is not supported: '//&
-                  TRIM(mrcisdt_prog)
+  write(6,'(A)') 'User specified MRCISDT_prog not supported: '//TRIM(mrcisdt_prog)
   stop
  end select
 
@@ -1515,10 +1515,10 @@ subroutine check_kywd_compatible()
  end if
 
  select case(TRIM(caspt_prog))
- case('openmolcas', 'molpro','orca')
+ case('pyscf','openmolcas','molpro','orca')
  case default
   write(6,'(/,A)') error_warn
-  write(6,'(A)') 'Supported CASPT_prog=OpenMolcas/Molpro/ORCA.'
+  write(6,'(A)') 'Supported CASPT_prog=PySCF/ORCA/Molpro/OpenMolcas.'
   write(6,'(A)') 'User specified CASPT program cannot be identified: '//TRIM(caspt_prog)
   stop
  end select
@@ -1548,6 +1548,28 @@ subroutine check_kywd_compatible()
   write(6,'(A)') 'MRCC_prog='//TRIM(mrcc_prog)
   stop
  end select
+
+ if(rasci) then
+  select case(TRIM(rasci_prog))
+  case('openmolcas','dalton','gaussian','molpro','orca')
+  case default
+   write(6,'(/,A)') error_warn
+   write(6,'(A)') 'Supported RASCI_prog=OpenMolcas/Dalton/Gaussian/Molpro/ORCA.'
+   write(6,'(A)') 'User specified RASCI_prog cannot be recognized: '//TRIM(rasci_prog)
+   stop
+  end select
+ end if
+
+ if(rasscf) then
+  select case(TRIM(rasscf_prog))
+  case('openmolcas','dalton','gaussian','molpro')
+  case default
+   write(6,'(/,A)') error_warn
+   write(6,'(A)') 'Supported RASSCF_prog=OpenMolcas/Dalton/Gaussian/Molpro.'
+   write(6,'(A)') 'User specified RASSCF_prog cannot be recognized: '//TRIM(rasscf_prog)
+   stop
+  end select
+ end if
 
  if(force) then
   if(dyn_corr) then
@@ -1726,8 +1748,8 @@ end module mr_keyword
 subroutine read_program_path()
  use mokit_version_info, only: version, date
  use mr_keyword, only: mokit_root, bdf_path, dalton_path, gau_path, gms_path, &
-  molcas_path, molpro_path, mrcc_path, orca_path, psi4_path, molcas_omp, &
-  dalton_mpi
+  molcas_path, molpro_path, mrcc_path, orca_path, psi4_path, pyscf_path, &
+  molcas_omp, dalton_mpi
  implicit none
  integer :: i
  integer(kind=4) :: hostnm
@@ -1751,6 +1773,7 @@ subroutine read_program_path()
  mokit_root = get_mokit_root()
  write(6,'(A)') 'MOKIT_ROOT  = '//TRIM(mokit_root)
 
+ call get_pyscf_path(pyscf_path)
  call get_gau_path(gau_path)
  call get_exe_path('pymolcas', molcas_path)
  call check_molcas_is_omp(molcas_omp)
@@ -1774,6 +1797,7 @@ subroutine read_program_path()
  write(6,'(A)') 'mrcc_path   = '//TRIM(mrcc_path)
  write(6,'(A)') 'orca_path   = '//TRIM(orca_path)
  write(6,'(A)') 'psi4_path   = '//TRIM(psi4_path)
+ write(6,'(A)') 'pyscf_path  = '//TRIM(pyscf_path)
 end subroutine read_program_path
 
 ! read mem, nproc and Route Section from an opened .gjf file

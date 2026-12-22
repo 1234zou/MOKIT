@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # written by jxzou at 20210129: subroutines involving Gaussian files
 
-import random, os, shutil
+import os, shutil
 import numpy as np
 from mokit.lib.fch2py import fch2py
 from mokit.lib.py2fch import py2fch
@@ -82,9 +82,12 @@ def load_mol_from_fch(fchname):
     >>> mf = scf.RHF(mol)
     >>> mf.kernel()
     '''
-    import sys, importlib
+    import uuid, sys, importlib
 
-    proname = 'gau'+str(random.randint(1,10000))
+    #proname = 'gau'+str(random.randint(1,10000))
+    # This may cause conficts of filenames on some machines when hundreds of .fch(k)
+    # files are converted simultaneously. So we use uuid instead of 'gau'+random.randint
+    proname = uuid.uuid4().hex
     tmp_fch = proname+'.fch'
     tmp_py  = proname+'.py'
     shutil.copyfile(fchname, tmp_fch)
@@ -118,7 +121,7 @@ def load_mol_from_fch(fchname):
     find_and_del_pyc(proname, sys.version)
     # It is not appropriate to delete the whole `__pycache__` directory since
     # other process(es) might be using this directory. Only the .pyc file (e.g.
-    # gau5141.cpython-39.pyc) would be deleted.
+    # gau5141.cpython-39.pyc) is deleted.
     return molpy.mol
 
 
@@ -185,9 +188,10 @@ def load_cell_from_fch(fchname):
     >>> mf = scf.RHF(cell)
     >>> mf.kernel()
     '''
-    import sys, importlib
+    import sys, tempfile, importlib
 
-    proname = 'gau'+str(random.randint(1,10000))
+    fd, proname = tempfile.mkstemp(suffix="", prefix="", dir=os.getcwd())
+    os.close(fd)
     tmp_fch = proname+'.fch'
     tmp_py  = proname+'.py'
     shutil.copyfile(fchname, tmp_fch)
@@ -532,13 +536,15 @@ def uno(fchname):
     >>> from mokit.lib.gaussian import uno
     >>> uno(fchname='benzene_uhf.fch')
     '''
+    import tempfile
     from mokit.lib.uno import uno as uhf_no
     from mokit.lib.rwwfn import construct_vir
 
     os.system('fch_u2r '+fchname)
     fchname0 = fchname[0:fchname.rindex('.fch')]+'_r.fch'
     fchname1 = fchname[0:fchname.rindex('.fch')]+'_UNO.fch'
-    outname = str(random.randint(1,10000))+'.out'
+    fd, outname = tempfile.mkstemp(suffix=".out", prefix="", dir=os.getcwd())
+    os.close(fd)
     os.rename(fchname0, fchname1)
     nbf, nif = read_nbf_and_nif_from_fch(fchname)
     na, nb = read_na_and_nb_from_fch(fchname)

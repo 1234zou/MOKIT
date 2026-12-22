@@ -158,7 +158,7 @@ subroutine do_ras(scf)
  case('dalton')
   inpname = TRIM(proname)//'.dal'
   outname = TRIM(proname)//'.out'
-  call fch2dal_wrap(fchname, inpname, .true.)
+  call fch2dal_wrap(fchname, .true., inpname)
   call prt_dalton_ras_inp(inpname, ndb, nacte, nacto, ras1_nacto, ras3_nacto, &
                           ras_nhole, ras_npart, scf, ras_force)
   if(bgchg) call add_bgcharge2inp_wrap(chgname, inpname)

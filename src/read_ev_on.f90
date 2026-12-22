@@ -86,8 +86,9 @@ subroutine read_ev_from_mkl(mklname, nmo, ab, ev)
  end do ! for while
 
  if(i /= 0) then
-  write(6,'(/,A)') "ERROR in subroutine read_ev_from_mkl: no '"//key//"' found &
-                   &in file "//TRIM(mklname)
+  write(6,'(/,A)') 'ERROR in subroutine read_ev_from_mkl: no `'//key//'` found &
+                   &in file'
+  write(6,'(A)') TRIM(mklname)
   close(fid)
   stop
  end if
@@ -165,7 +166,7 @@ subroutine read_ev_from_bdf_orb(orbname, nif, ab, ev)
  close(fid)
 end subroutine read_ev_from_bdf_orb
 
-! read Alpha/Beta orbital energies from a specified .amo file
+! read Alpha/Beta orbital energies from a specified Amesp .amo file
 subroutine read_ev_from_amo(amoname, nif, ab, ev)
  implicit none
  integer :: i, fid
@@ -221,6 +222,121 @@ subroutine read_ev_from_amo(amoname, nif, ab, ev)
   stop
  end if
 end subroutine read_ev_from_amo
+
+! read 6D 10F (Cartesian) type of nbf from a GAMESS output file
+subroutine read_cart_nbf_from_gms_gms(gmsname, cart_nbf)
+ implicit none
+ integer :: i, fid
+ integer, intent(out) :: cart_nbf
+!f2py intent(out) :: cart_nbf
+ character(len=240) :: buf
+ character(len=240), intent(in) :: gmsname
+!f2py intent(in) :: gmsname
+
+ cart_nbf = 0
+ open(newunit=fid,file=TRIM(gmsname),status='old',position='rewind')
+
+ do while(.true.)
+  read(fid,'(A)',iostat=i) buf
+  if(i /= 0) exit
+  if(buf(11:22) == 'EIGENVECTORS') exit
+ end do ! for while
+
+ if(i /= 0) then
+  write(6,'(/,A)') 'ERROR in subroutine read_cart_nbf_from_gms_gms: `EIGENVECTO&
+                   &RS` not located'
+  write(6,'(A)') 'in file '//TRIM(gmsname)
+  close(fid)
+  stop
+ end if
+
+ do i = 1, 5
+  read(fid,'(A)') buf
+ end do ! for i
+
+ do while(.true.)
+  read(fid,'(A)') buf
+  if(LEN_TRIM(buf) == 0) exit
+  cart_nbf = cart_nbf + 1
+ end do ! for while
+
+ close(fid)
+end subroutine read_cart_nbf_from_gms_gms
+
+! read Alpha/Beta orbital energies from a specified GAMESS output file
+subroutine read_ev_from_gms_gms(gmsname, nif, ab, ev)
+ implicit none
+ integer :: i, j, k, cart_nbf, fid
+ integer, intent(in) :: nif
+!f2py intent(in) :: nif
+ real(kind=8), intent(out) :: ev(nif)
+!f2py intent(out) :: ev
+!f2py depend(nif) :: ev
+ character(len=1), intent(in) :: ab
+!f2py intent(in) :: ab
+ character(len=42), parameter :: error_warn = 'ERROR in subroutine read_ev_from_gms_gms: '
+ character(len=240) :: buf
+ character(len=240), intent(in) :: gmsname
+!f2py intent(in) :: gmsname
+
+ ev = 0d0
+ call read_cart_nbf_from_gms_gms(gmsname, cart_nbf)
+ open(newunit=fid,file=TRIM(gmsname),status='old',position='rewind')
+
+ do while(.true.)
+  read(fid,'(A)',iostat=i) buf
+  if(i /= 0) exit
+  if(buf(11:22) == 'EIGENVECTORS') exit
+ end do ! for while
+
+ if(i /= 0) then
+  write(6,'(/,A)') error_warn//'`EIGENVECTORS` not located in file'
+  write(6,'(A)') TRIM(gmsname)
+  close(fid)
+  stop
+ end if
+
+ select case(ab)
+ case('a')
+ case('b')
+  do while(.true.)
+   read(fid,'(A)',iostat=i) buf
+   if(i /= 0) exit
+   if(buf(11:22) == 'EIGENVECTORS') exit
+  end do ! for while
+  if(i /= 0) then
+   write(6,'(/,A)') error_warn//'the 2nd `EIGENVECTORS` not located in file'
+   write(6,'(A)') TRIM(gmsname)
+   close(fid)
+   stop
+  end if
+ case default
+  write(6,'(/,A)') error_warn//'MO type cannot be recognized. ab='//ab
+  close(fid)
+  stop
+ end select
+
+ read(fid,'(A)') buf ! skip 1 line
+
+ k = nif/5
+ do i = 1, k, 1
+  read(fid,'(A)') buf ! skip 1 line
+  read(fid,'(A)') buf ! skip 1 line
+  j = 5*i
+  read(fid,*) ev(j-4:j)
+  do j = 1, cart_nbf+1, 1
+   read(fid,'(A)') buf
+  end do ! for j
+ end do ! for i
+
+ if(nif - 5*k > 0) then
+  read(fid,'(A)') buf ! skip 1 line
+  read(fid,'(A)') buf ! skip 1 line
+  read(fid,*) ev(5*k+1:nif)
+ end if
+
+ close(fid)
+end subroutine read_ev_from_gms_gms
 
 ! read Alpha/Beta occupation numbers from a given .orb file of (Open)Molcas
 subroutine read_on_from_orb(orbname, nif, ab, on)

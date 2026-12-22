@@ -2275,6 +2275,8 @@ subroutine select_adj_atoms_in_frag(frag4, natom4, dis, r_cut, frag2)
  real(kind=8), intent(in) :: dis(natom4), r_cut
  real(kind=8), allocatable :: tmp_coor(:,:), tmp_dis(:,:)
  character(len=2) :: str2
+ character(len=46), parameter :: error_warn = 'ERROR in subroutine select_adj_a&
+                                              &toms_in_frag: '
  logical, allocatable :: lcn(:)
  type(frag), intent(in) :: frag4
  type(frag), intent(inout) :: frag2
@@ -2339,8 +2341,7 @@ subroutine select_adj_atoms_in_frag(frag4, natom4, dis, r_cut, frag2)
   ! range of the 1st layer.
   r_xy = r_xy - 1d0
   if(r_xy < 0.1d0) then
-   write(6,'(/,A)') 'ERROR in subroutine select_adj_atoms_in_frag: the cutted c&
-                    &luster is too'
+   write(6,'(/,A)') error_warn//'the cutted cluster is too'
    write(6,'(A)') 'small. Please consider increasing the cutoff radius.'
    stop
   end if
@@ -2429,7 +2430,7 @@ subroutine select_adj_atoms_in_frag(frag4, natom4, dis, r_cut, frag2)
   str2 = frag4%elem(idx)
   ne = ne - elem2nuc(str2)
   if(MOD(ne,2) == 1) then
-   write(6,'(/,A)') 'ERROR in subroutine calc_xo_pbc_ads_e: still odd electrons.'
+   write(6,'(/,A)') error_warn//'still odd electrons.'
    write(6,'(2(A,I0))') 'natom4=', natom4, ', idx=', idx
    stop
   end if

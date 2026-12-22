@@ -1,6 +1,7 @@
-MOKIT 1.2.9rc5 (Nov 12, 2026)
+MOKIT 1.2.9rc6 (Dec 21, 2026)
 ------------------------
 Fixes
+* consider UHF (two columns of mf.mo_occ) in loop_scf in stability.py
 * fix SUM(noon) for integer addition and subtraction in do_ras.f90
 * CASCI/CASSCF correct density stored in _NO.fch when MRCC program is used
 * print AO dipole integral matrices in fch247 by calling Gaussian/PySCF
@@ -8,6 +9,9 @@ Fixes
 * fix the number of electrons in mkl2fch when `-no` is unspecified but NOs are provided
 * support REST >= 2026.1.1 in fch2rest (by @jeanwsr)
 Features
+* add ADC(2)-x interfaces in autosr to PySCF/PSI4/QChem programs
+* add pbc_helper.f90 and implement subroutine scan_cp2k_conv_param
+* add ic-CASPT2 interface to PySCF
 * add RASCI/RASSCF interfaces to OpenMolcas, Molpro, Dalton, Gaussian
 * add RASCI interface to ORCA
 * add CCSD/CCSDT analytical gradient interfaces to MRCC
@@ -19,6 +23,8 @@ Features
 * add DLPNO-MP2 interface to PSI4
 * support `-dft` in fch2amo
 Improvement
+* support HF_prog=auto and make it as default
+* change proname from using random integers to using UUID in gaussian.py
 * add read_cfc_from_fch/prt_cfc2fch in mokit/lib/util.py
 * Support frozen core in ADC interfaces to PySCF
 * Print UADC excited state <S^2> when ADC_prog=PySCF
@@ -28,6 +34,8 @@ Improvement
 * invoke CSF-based CASCI solver for non-pure state when CASCI_prog=PySCF
 * invoke CSF-based CASCI solver for non-pure state when CASSCF_prog=PySCF
 * check relativistic Hamiltonian in fch2rest
+* check whether mf.mo_energy is in ascending order in loop_soscf
+* check whether mf.mo_occ is in descending order in loop_soscf
 * check mf.converged in hf_stable_opt_internal
 * add an SOSCF loop function (loop_soscf) in stability.py
 Re-factor and removal
@@ -107,7 +115,7 @@ Fixes
 Features
 * add flags -dft/-xtda/-socxtda/-xtddft for fch2bdf
 * add entry-point for function uno and permute_orb
-* support EE-/SOS- ADC(2) interface in autosr to the Q-Chem program
+* support EE-/SOS- ADC(2) interface in autosr to the QChem program
 * support EE-/SCS-/SOS- ADC(2) interface in autosr to the MRCC program
 * support ADC(2) command line arguments for fch2qchem
 * support ADC(2) and CC2 command line arguments for fch2mrcc
@@ -251,7 +259,7 @@ Features
 * add utilities mkl2amo, mkl2bdf, mkl2cfour, mkl2com, mkl2dal, mkl2inp, mkl2inporb, mkl2psi, mkl2py, mkl2qchem
 * update utility mkl2fch for generating .fch file from scratch
 * add subroutines rotate_atoms_wfn and geom_lin_intrplt
-* add fch2amo/py2amesp/qchem2amesp for Gaussian/PySCF/Q-Chem -> Amesp
+* add fch2amo/py2amesp/qchem2amesp for Gaussian/PySCF/QChem -> Amesp
 * add module mirror_wfn
 * add interfaces of RI-MP2/CCD/CCSD/CCSD(T) analytical gradients in autosr
 * call programs to get analytical gradients of CASPT2 and MC-PDFT
@@ -328,13 +336,13 @@ MOKIT 1.2.5 (Apr 27, 2023)
 MOKIT 1.2.4 (Oct 25, 2022)
 ------------------------
 * add py2bdf, py2dalton, py2gms, py2molcas, py2molpro, py2orca and py2psi
-* add py2qchem for transferring MOs from PySCF to Q-Chem
+* add py2qchem for transferring MOs from PySCF to QChem
 * add GitLab-CI (by @jeanwsr)
 * split Makefile into multiple conditions (by @jeanwsr)
 * add compiler options for gfortran+OpenBLAS
 * add keyword FcGVB to freeze all doubly occupied orbitals in GVB
 * add the keyword Npair for non-GVB calculations
-* add GVB interface to Q-Chem
+* add GVB interface to QChem
 * automatically change tPBE to T:PBE for OpenMolcas>=22.02
 * improve DMRG keywords using OpenMolcas+QCMaquis
 * construct supermolecule vir MOs using PAO, not direct sum of fragments
