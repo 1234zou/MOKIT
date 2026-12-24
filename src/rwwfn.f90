@@ -1739,14 +1739,15 @@ subroutine reorder2dbabasv(fchname)
  implicit none
  integer :: i, j, k, nbf, nif, ndb, npair, nopen, na, nb
  real(kind=8), allocatable :: mo(:,:), new_mo(:,:), ev(:), new_ev(:)
+ character(len=37), parameter :: error_warn = 'ERROR in subroutine reorder2dbab&
+                                              &asv: '
  character(len=240) :: new_fch
  character(len=240), intent(in) :: fchname
 !f2py intent(in) :: fchname
 
  i = LEN_TRIM(fchname)
  if(fchname(i-5:i) /= '_s.fch') then
-  write(6,'(/,A)') "ERROR in subroutine reorder2dbabasv: '_s.fch' suffix is not&
-                   & found in"
+  write(6,'(/,A)') error_warn//'`_s.fch` suffix is not found in'
   write(6,'(A)') 'filename '//TRIM(fchname)
   write(6,'(/,A,/)') 'Example: ben_triplet_uhf_uno_asrot2gvb2_s.fch'
   stop
@@ -1756,8 +1757,8 @@ subroutine reorder2dbabasv(fchname)
  k = INDEX(fchname, 'gvb', back=.true.)
  if(k == 0) k = INDEX(fchname, 'GVB', back=.true.)
  if(k == 0) then
-  write(6,'(/,A)') "ERROR in subroutine reorder2dbabasv: 'gvb'/'GVB' key not fo&
-                   &und in file "//TRIM(fchname)
+  write(6,'(/,A)') error_warn//'`gvb`/`GVB` key not found in file'
+  write(6,'(A)') TRIM(fchname)
   write(6,'(A)') 'Example 1: ben_triplet_uhf_uno_asrot2gvb2_s.fch'
   write(6,'(A)') 'Example 2: ben_triplet_FcGVB14_s.fch'
   stop
@@ -1765,8 +1766,8 @@ subroutine reorder2dbabasv(fchname)
 
  read(fchname(k+3:i-6),*,iostat=j) npair
  if(j /= 0) then
-  write(6,'(/,A)') 'ERROR in subroutine reorder2dbabasv: failed to read npair &
-                   &from file '//TRIM(fchname)
+  write(6,'(/,A)') error_warn//'failed to read npair from file'
+  write(6,'(A)') TRIM(fchname)
   write(6,'(A)') 'Example: ben_triplet_uhf_uno_asrot2gvb2_s.fch'
   stop
  end if

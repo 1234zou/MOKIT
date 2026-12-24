@@ -8,7 +8,8 @@ module mol_comp_info
  integer :: natom = 0
  integer :: mem = 4000 ! unit in MB
  integer :: nproc = 4
- integer :: job_type = 1 ! 1/2/3/4/5 for opt/freq/opt+freq/IRC/rigid_scan
+ integer :: job_type = 1
+ ! 1/2/3/4/5/6 for opt/freq/opt+freq/IRC_f/IRC_r/rigid_scan
  ! Single point calculation is not allowed in this program.
  integer :: wfn_type = 0
  real(kind=8), allocatable :: coor(:,:)   ! coor(3,natom)
@@ -97,7 +98,7 @@ end module mol_comp_info
 
 program geom_opt
  use mol_comp_info, only: init_mol_comp_info, gau_path, charge, mult, natom, &
-  elem, coor, numfreq
+  elem, coor, job_type, numfreq
  use util_wrapper, only: gbw2mkl, mkl2fch_wrap
  implicit none
  integer :: i, fid
@@ -136,8 +137,8 @@ program geom_opt
  call init_mol_comp_info(gjfname)
  call gen_guess_only_gjf(gjfname, gjfname1)
  call gen_orca_inp_gbw(gjfname1)
- call gen_gau_opt_gjf(gjfname2, charge, mult, natom, elem, coor, numfreq)
-
+ call gen_gau_opt_gjf(gjfname2, job_type, charge, mult, natom, elem, coor, &
+                      .false., .false., numfreq)
  ! Create an empty file. This file would be detected by the utility gau_external
  ! and it means that the 1st geometry need not be changed.
  open(newunit=fid,file=TRIM(hfile),status='replace')

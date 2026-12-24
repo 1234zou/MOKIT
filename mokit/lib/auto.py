@@ -73,7 +73,8 @@ def find_antibonding_orb_in_fch(fchname, i1, i2, i3, start_from_one=False, popm=
     '''
     from mokit.lib.fch2py import fch2py
     from mokit.lib.py2fch import py2fch
-    from mokit.lib.rwwfn import load_mol_from_fch, read_nbf_and_nif_from_fch, read_eigenvalues_from_fch
+    from mokit.lib.gaussian import load_mol_from_fch
+    from mokit.lib.rwwfn import read_nbf_and_nif_from_fch, read_eigenvalues_from_fch
     import shutil
 
     mol = load_mol_from_fch(fchname)

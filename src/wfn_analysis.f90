@@ -14,9 +14,11 @@ module population
 ! -5,-4,-3,-2,-1, 0, 1, 2, 3, 4, 5
 !  H  G  F  D  L  S  P  D  F  G  H
 ! bfirst: the beginning index of basis func. of each atom, size natom+1
-! mo_center: the center(s) of each MOs (multiple centers allowed), (0:natom,nmo)
+! mo_center: the center(s) of each MOs (multiple atomic centers allowed),
+!            size (0:natom,nmo)
 ! mo_center(0,j) is number of atomic centers of the j-th MO
 ! mo_center(1:,j) is the atomic centers of the j-th MO
+ integer, allocatable :: orb_idx(:) ! MO indices screened by some criterion
 
  real(kind=8), allocatable :: mo(:,:) ! molecular orbital coefficients
  real(kind=8), allocatable :: ao_ovlp(:,:) ! AO overlap integral matrix
@@ -50,19 +52,21 @@ subroutine init_shltyp_shl2atm_bfirst(fchname)
 end subroutine init_shltyp_shl2atm_bfirst
 
 ! find centers of each MOs from a specified .fch(k) file
-subroutine get_mo_center_from_fch(fchname, ibegin, iend, popm)
+subroutine get_mo_center_from_fch(fchname, ibegin, iend, sort_as_label, popm)
  implicit none
- integer :: k
+ integer :: i, k
  integer, intent(in) :: ibegin, iend
+ integer, allocatable :: idx(:)
  real(kind=8), allocatable :: pop(:,:)
  character(len=8) :: pop_meth
- character(len=8), optional :: popm
+ character(len=*), intent(in), optional :: popm
  character(len=240), intent(in) :: fchname
+ logical, intent(in), optional :: sort_as_label
 
+ pop_meth = 'lowdin' ! initialization
  if(PRESENT(popm)) then
-  pop_meth = popm
- else
-  pop_meth = 'lowdin'
+  k = LEN_TRIM(popm)
+  if(k > 0) pop_meth = popm(1:k)
  end if
 
  ! get integer array bfirst (natom would be initialized in this subroutine)
@@ -90,7 +94,170 @@ subroutine get_mo_center_from_fch(fchname, ibegin, iend, popm)
  deallocate(pop)
  ! arrays mo and ao_ovlp are not deallocated here, since they may be re-used by
  ! other subroutines in this file
+
+ if(PRESENT(sort_as_label)) then
+  if(sort_as_label) then
+   do i = ibegin, iend, 1
+    k = mo_center(0,i)
+    if(k < 2) cycle
+    allocate(idx(k))
+    call sort_int_array(k, mo_center(1:k,i), .true., idx)
+    deallocate(idx)
+   end do ! for i
+  end if
+ end if
 end subroutine get_mo_center_from_fch
+
+! Find the LMO indices where their centers include given atoms. And the number
+! of centers is within range [min_centers,max_centers].
+subroutine screen_lmo_by_atomic_centers(n, label, min_centers, max_centers)
+ implicit none
+ integer :: i, j, k, m, ibegin, iend
+ integer, intent(in) :: n, min_centers, max_centers
+!f2py intent(in) :: n, min_centers, max_centers
+ integer, intent(in) :: label(n)
+!f2py depend(n) :: label
+ character(len=50), parameter :: error_warn = 'ERROR in subroutine screen_lmo_b&
+                                              &y_atomic_centers: '
+ if(.not. allocated(mo_center)) then
+  write(6,'(/,A)') error_warn//'the array mo_center is not'
+  write(6,'(A)') 'allocated. Usually one is supposed to call subroutine get_mo_&
+                 &center_from_fch'
+  write(6,'(A)') 'first.'
+  stop
+ end if
+
+ if(min_centers<1 .or. max_centers>4 .or. min_centers>max_centers) then
+  write(6,'(/,A)') error_warn//'invalid parameters:'
+  write(6,'(2(A,I0))') 'min_centers=',min_centers,', max_centers=',max_centers
+  write(6,'(A)') 'Correct range: 1 <= min_centers <= max_centers <= 4'
+  stop
+ end if
+
+ ! mo_center(0:4,ibegin:iend)
+ ibegin=lbound(mo_center,dim=2); iend=ubound(mo_center,dim=2)
+ m = 0
+
+ do i = ibegin, iend, 1
+  k = mo_center(0,i)
+  if(k<min_centers .or. k>max_centers) cycle
+  do j = 1, n, 1
+   if(ANY(mo_center(1:k,i)==label(j)) .and. ANY(mo_center(1:k,i)==label(j))) then
+    m = m + 1
+   end if
+  end do ! for j
+ end do ! for i
+
+ if(allocated(orb_idx)) deallocate(orb_idx)
+ allocate(orb_idx(m), source=0)
+ m = 0
+
+ do i = ibegin, iend, 1
+  k = mo_center(0,i)
+  if(k<min_centers .or. k>max_centers) cycle
+  do j = 1, n, 1
+   if(ANY(mo_center(1:k,i)==label(j)) .and. ANY(mo_center(1:k,i)==label(j))) then
+    m = m + 1
+    orb_idx(m) = i
+   end if
+  end do ! for j
+ end do ! for i
+end subroutine screen_lmo_by_atomic_centers
+
+! pick up LMOs which are centered on given atomic pairs
+! strictly=.True. : an LMO which has exactly two atomic centers and these two
+!  atoms are just atom1 and atom2
+! strictly=.False.: an LMO which has atomic centers including atom1 and atom2
+subroutine screen_lmo_by_atom_pairs(npair, atom_pairs, strictly)
+ implicit none
+ integer :: i, j, k, m, k1, k2, ibegin, iend
+ integer, intent(in) :: npair
+!f2py intent(in) :: npair
+ integer, intent(in) :: atom_pairs(2,npair)
+!f2py depend(npair) :: atom_pairs
+ integer, allocatable :: pair(:,:)
+ character(len=45), parameter :: error_warn = 'ERROR in subroutine screen_lmo_b&
+                                              &y_atom_pair: '
+ logical :: alive1, alive2
+ logical, intent(in) :: strictly
+!f2py intent(in) :: strictly
+
+ if(.not. allocated(mo_center)) then
+  write(6,'(/,A)') error_warn//'the array mo_center is not'
+  write(6,'(A)') 'allocated. Usually one is supposed to call subroutine get_mo_&
+                 &center_from_fch'
+  write(6,'(A)') 'first.'
+  stop
+ end if
+
+ allocate(pair(2,npair), source=atom_pairs)
+ ! sort two atom labels in pair(:,i) in ascending order
+ do i = 1, npair, 1
+  if(pair(1,i) == pair(2,i)) then
+   write(6,'(/,A)') error_warn//'wrong input atom pairs.'
+   write(6,'(2(A,I0),A,2I5)') 'npair=',npair,', i=',i,', pair(:,i)=',pair(:,i)
+   stop
+  else if(pair(1,i) > pair(2,i)) then
+   k = pair(1,i); pair(1,i) = pair(2,i); pair(2,i) = k
+  end if
+ end do ! for i
+
+ ! mo_center(0:4,ibegin:iend)
+ ibegin=lbound(mo_center,dim=2); iend=ubound(mo_center,dim=2)
+ m = 0
+
+ if(strictly) then
+  do i = ibegin, iend, 1
+   k1 = mo_center(1,i); k2 = mo_center(2,i)
+   if(mo_center(0,i) == 2) then
+    do j = 1, npair, 1
+     alive1 = (k1==pair(1,j) .and. k2==pair(2,j))
+     alive2 = (k1==pair(2,j) .and. k2==pair(1,j))
+     if(alive1 .or. alive2) m = m + 1
+    end do ! for j
+   end if
+  end do ! for i
+ else
+  do i = ibegin, iend, 1
+   k = mo_center(0,i)
+   do j = 1, npair, 1
+    if(ANY(mo_center(1:k,i)==pair(1,j)) .and. ANY(mo_center(1:k,i)==pair(2,j))) then
+     m = m + 1
+    end if
+   end do ! for j
+  end do ! for i
+ end if
+
+ if(allocated(orb_idx)) deallocate(orb_idx)
+ allocate(orb_idx(m), source=0)
+ m = 0
+
+ if(strictly) then
+  do i = ibegin, iend, 1
+   k1 = mo_center(1,i); k2 = mo_center(2,i)
+   if(mo_center(0,i) == 2) then
+    do j = 1, npair, 1
+     alive1 = (k1==pair(1,j) .and. k2==pair(2,j))
+     alive2 = (k1==pair(2,j) .and. k2==pair(1,j))
+     if(alive1 .or. alive2) then
+      m = m + 1
+      orb_idx(m) = i
+     end if
+    end do ! for j
+   end if
+  end do ! for i
+ else
+  do i = ibegin, iend, 1
+   k = mo_center(0,i)
+   do j = 1, npair, 1
+    if(ANY(mo_center(1:k,i)==pair(1,j)) .and. ANY(mo_center(1:k,i)==pair(2,j))) then
+     m = m + 1
+     orb_idx(m) = i
+    end if
+   end do ! for j
+  end do ! for i
+ end if
+end subroutine screen_lmo_by_atom_pairs
 
 ! calculate distances among MOs using MO centers
 subroutine gen_mo_dis_from_mo_center(fchname)
@@ -542,7 +709,6 @@ subroutine get_gvb_bond_order_from_fch(fchname)
  use population, only: mo_center, get_mo_center_from_fch
  implicit none
  integer :: i, j, k, m, i1, j1, npair, na, nb, nopen, ibegin
- integer, allocatable :: idx(:)
  real(kind=8), allocatable :: ci_coeff(:,:), bo(:)
  character(len=20) :: str
  character(len=240) :: datname
@@ -565,15 +731,14 @@ subroutine get_gvb_bond_order_from_fch(fchname)
  nopen = na - nb
  ibegin = nb - npair + 1
  ! Lowdin populations are performed for bonding orbitals only
- call get_mo_center_from_fch(fchname, ibegin, nb)
-
- do i = ibegin, nb, 1
-  k = mo_center(0,i)
-  if(k < 2) cycle
-  allocate(idx(k))
-  call sort_int_array(k, mo_center(1:k,i), .true., idx)
-  deallocate(idx)
- end do ! for i
+ call get_mo_center_from_fch(fchname, ibegin, nb, .true.)
+ !do i = ibegin, nb, 1
+ ! k = mo_center(0,i)
+ ! if(k < 2) cycle
+ ! allocate(idx(k))
+ ! call sort_int_array(k, mo_center(1:k,i), .true., idx)
+ ! deallocate(idx)
+ !end do ! for i
 
  write(6,'(/,A)') '--- GVB Bond Order Analysis ---'
  write(6,'(A)') 'GVB bond order: (n_{i,1} - n_{i,2})/2, see J. Phys. Chem. A 20&

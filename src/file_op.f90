@@ -914,21 +914,49 @@ subroutine modify_uno_out(uno_out, ndb, npair, nopen)
  close(fid)
 end subroutine modify_uno_out
 
-! Note: the parameter mem must be provided in unit MB.
-subroutine gen_gau_opt_gjf(gjfname, charge, mult, natom, elem, coor, numfreq)
+! generate Gaussian optimization .gjf
+! Note: recalc/calcfc/calcall are not supported currently.
+subroutine gen_gau_opt_gjf(gjfname, job_type, charge, mult, natom, elem, coor, &
+                           ts, forward, numfreq)
  implicit none
  integer :: i, fid
- integer,intent(in) :: charge, mult, natom
+ integer,intent(in) :: job_type, charge, mult, natom
+ ! job_type=1/2/3/4/5 for opt/freq/opt+freq/IRC/rigid_scan
  real(kind=8), intent(in) :: coor(3,natom)
  character(len=2), intent(in) :: elem(natom)
+ character(len=37), parameter :: error_warn = 'ERROR in subroutine gen_gau_opt_&
+                                              &gjf: '
  character(len=240), intent(in) :: gjfname
- logical, intent(in) :: numfreq
+ logical, intent(in) :: ts, forward, numfreq
 
  open(newunit=fid,file=TRIM(gjfname),status='replace')
  write(fid,'(A,I0,A)') '%mem=2GB'
  write(fid,'(A)') '%nprocshared=1'
- write(fid,'(A)',advance='no') '# opt(nomicro,maxcycles=300)'
- if(numfreq) write(fid,'(A)',advance='no') ' freq=numer'
+ select case(job_type)
+ case(1)
+  write(fid,'(A)',advance='no') '# opt(nomicro,maxcycles=300'
+  if(ts) write(fid,'(A)',advance='no') ',ts,noeigen'
+  write(fid,'(A)',advance='no') ')'
+ case(2)
+  write(fid,'(A)',advance='no') '# freq'
+  if(numfreq) write(fid,'(A)',advance='no') '=numer'
+ case(3)
+  write(fid,'(A)',advance='no') '# opt(nomicro,maxcycles=300'
+  if(ts) write(fid,'(A)',advance='no') ',ts,noeigen'
+  write(fid,'(A)',advance='no') ') freq'
+  if(numfreq) write(fid,'(A)',advance='no') '=numer'
+ case(4)
+  write(fid,'(A)',advance='no') '# irc(rcfc,maxpoints=150,stepsize=8'
+  if(forward) then
+   write(fid,'(A)',advance='no') ',forward)'
+  else
+   write(fid,'(A)',advance='no') ',reverse)'
+  end if
+ case default
+  write(6,'(/,A,I0)') error_warn//'invalid job_type=', job_type
+  write(6,'(A)') 'Currently only 1~4 are supported.'
+  stop
+ end select
  write(fid,'(A)') ' def2SVPP nosymm external="gau_external"'
  ! TODO: automatically switch to UGBS or mixed basis set when there is any
  ! element which is out of range of def2SVPP.

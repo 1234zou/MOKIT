@@ -1,4 +1,4 @@
-MOKIT 1.2.9rc6 (Dec 21, 2026)
+MOKIT 1.2.9rc6 (Dec 24, 2026)
 ------------------------
 Fixes
 * consider UHF (two columns of mf.mo_occ) in loop_scf in stability.py

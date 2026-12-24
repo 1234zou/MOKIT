@@ -3035,6 +3035,61 @@ subroutine mv_degen_docc_below_bo(nbf, nb, npair, ev, mo, new_ev, new_mo)
  deallocate(mo_i)
 end subroutine mv_degen_docc_below_bo
 
+! move some MOs to positions below one specified MO
+subroutine mv_mos_below_one_mo(nbf, nmo, mo, len_list, list, k, new_mo)
+ implicit none
+ integer :: i, j, m
+ integer, intent(in) :: nbf, nmo, len_list, k
+!f2py intent(in) :: nbf, nif, len_list, k
+ integer, intent(in) :: list(len_list)
+!f2py intent(in) :: list
+!f2py depend(len_list) :: list
+ integer, allocatable :: idx(:)
+ real(kind=8), intent(in) :: mo(nbf,nmo)
+!f2py intent(in) :: mo
+!f2py depend(nbf,nmo) :: mo
+ real(kind=8), intent(out) :: new_mo(nbf,nmo)
+!f2py intent(out) :: new_mo
+!f2py depend(nbf,nmo) :: new_mo
+ character(len=41), parameter :: error_warn = 'ERROR in subroutine mv_mos_below&
+                                              &_one_mo: '
+ if(k < 2) then
+  write(6,'(/,A,I0)') error_warn//'invalid k=', k
+  write(6,'(A)') 'k>=2 is required.'
+  stop
+ end if
+
+ if(ANY(list<1) .or. ANY(list>k)) then
+  write(6,'(/,A)') error_warn//'the input MO indices `list` are wrong.'
+  write(6,'(A,16I5)') 'list=', list
+  write(6,'(A,I0)') 'All integers in `list` are required to be within range [1,&
+                    &k], where k=', k
+  stop
+ end if
+
+ allocate(idx(nmo))
+ j = 0
+ do i = 1, k, 1
+  if(ANY(list == i)) cycle
+  j = j + 1
+  idx(j) = i
+ end do ! for i
+
+ m = j + len_list
+ idx(j+1:m) = list
+ if(m < nmo) then
+  do i = m+1, nmo, 1
+   idx(i) = i
+  end do ! for i
+ end if
+
+ do i = 1, nmo, 1
+  new_mo(:,i) = mo(:,idx(i))
+ end do ! for i
+
+ deallocate(idx)
+end subroutine mv_mos_below_one_mo
+
 ! generate natural orbitals from provided AO-basis density matrix and overlap
 ! matrix
 subroutine gen_no_from_dm_and_ao_ovlp(nbf, nif, dm, ao_ovlp, noon, new_coeff)
