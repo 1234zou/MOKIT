@@ -3,7 +3,7 @@
 ! Warning: still some bug in this file
 
 module obf   ! orbital-based fragmentation
- use population, only: nbf, nif, nmo, i1, i2, mo_cluster, mo_dis
+ use population, only: nbf, nif, nmo, i1, i2, mo_dis
  implicit none
  integer :: n_old, n_new
  integer :: n_prim ! number of primitive MO clusters
@@ -15,6 +15,12 @@ module obf   ! orbital-based fragmentation
  real(kind=8), parameter :: dis_thres0 = 4d0 ! Angstrom
  real(kind=8), allocatable :: cluster_e(:) ! size n_tot
  character(len=240) :: fchname = ' '
+ type :: mo_cluster    ! an MO cluster
+  integer :: nocc = 0  ! number of occupied MOs
+  integer :: nvir = 0  ! number of virtual MOs
+  integer, allocatable :: occ_idx(:) ! indices of occupied MOs, size nocc
+  integer, allocatable :: vir_idx(:) ! indices of virtual MOs, size nvir
+ end type mo_cluster
  type(mo_cluster), allocatable :: cluster(:), cluster0(:), cluster1(:)
 
 contains
@@ -730,7 +736,7 @@ end subroutine find_union
 ! find intersection of two integer arrays, save the result into type clus
 ! Note: assuming all elements in arrays a1 and a2 are positive integers
 subroutine find_intersec(n1, a1, n2, a2, clus)
- use population, only: mo_cluster
+ use obf, only: mo_cluster
  implicit none
  integer :: i, j, k, m
  integer, intent(in) :: n1, n2

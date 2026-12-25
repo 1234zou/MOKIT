@@ -1,6 +1,7 @@
-MOKIT 1.2.9rc6 (Dec 24, 2026)
+MOKIT 1.2.9rc6 (Dec 25, 2026)
 ------------------------
 Fixes
+* move derivative type mo_cluster from wfn_analysis.f90 to obf.f90
 * consider UHF (two columns of mf.mo_occ) in loop_scf in stability.py
 * fix SUM(noon) for integer addition and subtraction in do_ras.f90
 * CASCI/CASSCF correct density stored in _NO.fch when MRCC program is used

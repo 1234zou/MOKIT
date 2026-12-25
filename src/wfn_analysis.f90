@@ -26,13 +26,6 @@ module population
  ! the shortest distances of two atomic centers
  logical :: cart
 
- type :: mo_cluster    ! an MO cluster
-  integer :: nocc = 0  ! number of occupied MOs
-  integer :: nvir = 0  ! number of virtual MOs
-  integer, allocatable :: occ_idx(:) ! indices of occupied MOs, size nocc
-  integer, allocatable :: vir_idx(:) ! indices of virtual MOs, size nvir
- end type mo_cluster
-
 contains
 
 ! initialize arrays shell_type, shell2atom and bfirst
@@ -56,12 +49,16 @@ subroutine get_mo_center_from_fch(fchname, ibegin, iend, sort_as_label, popm)
  implicit none
  integer :: i, k
  integer, intent(in) :: ibegin, iend
+!f2py intent(in) :: ibegin, iend
  integer, allocatable :: idx(:)
  real(kind=8), allocatable :: pop(:,:)
  character(len=8) :: pop_meth
  character(len=*), intent(in), optional :: popm
+!f2py intent(in), optional :: popm
  character(len=240), intent(in) :: fchname
+!f2py intent(in) :: fchname
  logical, intent(in), optional :: sort_as_label
+!f2py intent(in), optional :: sort_as_label
 
  pop_meth = 'lowdin' ! initialization
  if(PRESENT(popm)) then
@@ -408,8 +405,7 @@ subroutine svd_get_one_mo(nbf, nif, ao_ovlp, mo_k, mo)
 end subroutine svd_get_one_mo
 
 subroutine find_antibonding_orb(fchname, i1, i2, i3)
- use population, only: nbf, nif, bfirst, mo, ao_ovlp, mo_center, &
-  get_mo_center_from_fch
+ use population, only: nbf, nif, bfirst, mo, ao_ovlp, mo_center, get_mo_center_from_fch
  implicit none
  integer :: i, j, k, k1, k2, m, p, tr_nbf, npair, ncenter, nzero
  integer, intent(in) :: i1, i2, i3
@@ -732,13 +728,6 @@ subroutine get_gvb_bond_order_from_fch(fchname)
  ibegin = nb - npair + 1
  ! Lowdin populations are performed for bonding orbitals only
  call get_mo_center_from_fch(fchname, ibegin, nb, .true.)
- !do i = ibegin, nb, 1
- ! k = mo_center(0,i)
- ! if(k < 2) cycle
- ! allocate(idx(k))
- ! call sort_int_array(k, mo_center(1:k,i), .true., idx)
- ! deallocate(idx)
- !end do ! for i
 
  write(6,'(/,A)') '--- GVB Bond Order Analysis ---'
  write(6,'(A)') 'GVB bond order: (n_{i,1} - n_{i,2})/2, see J. Phys. Chem. A 20&
