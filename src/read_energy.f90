@@ -812,7 +812,44 @@ subroutine read_gvb_energy_from_qchem_out(outname, gvb_e)
  read(buf(16:),*) i, gvb_e
 end subroutine read_gvb_energy_from_qchem_out
 
-! read GVB energy from a GAMESS/Gaussian/Q-Chem output file
+! read GVB energy from a MOKIT GVB output file
+subroutine read_gvb_energy_from_mokit_out(outname, gvb_e)
+ implicit none
+ integer :: i, j, fid
+ real(kind=8), intent(out) :: gvb_e
+ character(len=240) :: buf
+ character(len=240), intent(in) :: outname
+
+ gvb_e = 0d0
+ open(newunit=fid,file=TRIM(outname),status='old',position='append')
+ do while(.true.)
+  BACKSPACE(fid,iostat=i)
+  if(i /= 0) exit
+  BACKSPACE(fid,iostat=i)
+  if(i /= 0) exit
+  read(fid,'(A)') buf
+  if(INDEX(buf,'E(GVB) =') > 0) exit
+ end do ! for while
+
+ close(fid)
+ if(i /= 0) then
+  write(6,'(/,A)') "ERROR in subroutine read_gvb_energy_from_mokit_out: no 'E(G&
+                   &VB) =' found"
+  write(6,'(A)') 'in file '//TRIM(outname)
+  stop
+ end if
+
+ j = INDEX(buf, 'E(GVB) =')
+ read(buf(j+8:),*) gvb_e
+ if(DABS(gvb_e) < 1d-5) then
+  write(6,'(/,A)') 'ERROR in subroutine read_gvb_energy_from_mokit_out: invalid&
+                   & GVB energy'
+  write(6,'(A)') 'in file '//TRIM(outname)
+  stop
+ end if
+end subroutine read_gvb_energy_from_mokit_out
+
+! read GVB energy from a GAMESS/Gaussian/Q-Chem/MOKIT output file
 subroutine read_gvb_energy_from_output(gvb_prog, outname, gvb_e)
  implicit none
  real(kind=8), intent(out) :: gvb_e
@@ -829,6 +866,8 @@ subroutine read_gvb_energy_from_output(gvb_prog, outname, gvb_e)
   call read_gvb_energy_from_gau_log(outname, gvb_e)
  case('qchem')
   call read_gvb_energy_from_qchem_out(outname, gvb_e)
+ case('mokit')
+  call read_gvb_energy_from_mokit_out(outname, gvb_e)
  case default
   write(6,'(/,A)') 'ERROR in subroutine read_gvb_energy_from_output: gvb_prog c&
                    &annot be recognized.'
