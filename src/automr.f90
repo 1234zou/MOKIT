@@ -45,7 +45,7 @@ program main
   write(6,'(A)')   '  FICMRCCSD, MkMRCCSD, BWMRCCSD'
   write(6,'(/,A)') 'Frequently used keywords in MOKIT{}:'
   write(6,'(A)')   '      HF_prog=Gaussian/PySCF/ORCA/PSI4'
-  write(6,'(A)')   '     GVB_prog=GAMESS/Gaussian/QChem'
+  write(6,'(A)')   '     GVB_prog=GAMESS/Gaussian/QChem/MOKIT'
   write(6,'(A)')   '  CASSCF_prog=PySCF/OpenMolcas/ORCA/Molpro/MRCC/GAMESS/BDF/PSI4/Dalton/Gaussian'
   write(6,'(A)')   '   CASCI_prog=PySCF/OpenMolcas/ORCA/Molpro/MRCC/GAMESS/BDF/PSI4/Dalton/Gaussian'
   write(6,'(A)')   '  RASSCF_prog=OpenMolcas/Dalton/Gaussian/Molpro'

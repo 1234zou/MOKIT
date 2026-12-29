@@ -1263,10 +1263,16 @@ subroutine check_kywd_compatible()
   ! if (post-)CASSCF calculation is requested, use 5d-4 and FcGVB=.T.
   if(.not. c_gvb_conv) GVB_conv = '1d-5'
   if(.not. c_fcgvb) fcgvb = .false.
-  if(X2C) then
-   write(6,'(/,A)') error_warn//'GVB with GAMESS is incompatible with X2C.'
+  if(X2C .and. TRIM(gvb_prog)/='mokit') then
+   write(6,'(/,A)') error_warn//'GVB with '//TRIM(gvb_prog)//' is incompatible with X2C.'
+   write(6,'(A)') 'You can use GVB_prog=MOKIT for X2C.'
    stop
   end if
+ end if
+ if(gvb .and. DKH2 .and. TRIM(gvb_prog)=='mokit') then
+  write(6,'(/,A)') error_warn//'GVB with DKH2 is not supported by GVB_prog=MOKIT.'
+  write(6,'(A)') 'You can use X2C with GVB_prog=MOKIT, or GVB_prog=GAMESS/Gaussian.'
+  stop
  end if
 
  if(hardwfn .and. crazywfn) then
@@ -1338,9 +1344,9 @@ subroutine check_kywd_compatible()
  end if
 
  select case(TRIM(gvb_prog))
- case('gamess','gaussian','qchem')
+ case('gamess','gaussian','qchem','mokit')
  case default
-  write(6,'(/,A)') error_warn//'only GAMESS/Gaussian/QChem is supported for the'
+  write(6,'(/,A)') error_warn//'only GAMESS/Gaussian/QChem/MOKIT is supported for the'
   write(6,'(A)') 'GVB computation. User specified GVB program cannot be ident&
                  &ified: '//TRIM(gvb_prog)
   stop
